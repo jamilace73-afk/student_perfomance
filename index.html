@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Academic Performance Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,680&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <p class="eyebrow">Class results</p>
+    <h1>Student Academic Performance Analyzer</h1>
+    <p class="lede">Enter each student’s scores once. The page averages them, shows how the class is doing, and lists who may need extra support.</p>
+  </header>
+
+  <main>
+    <section class="panel entry" aria-labelledby="entry-heading">
+      <div class="panel-head">
+        <h2 id="entry-heading">Scores</h2>
+        <p>Use a score from 0 to 100. Separate several scores with commas.</p>
+      </div>
+
+      <label class="field" for="passing-score">
+        <span>Passing score</span>
+        <input id="passing-score" type="number" min="0" max="100" step="1" value="70">
+      </label>
+      <p class="hint">A student needs support when their average is below this score. Letter grades stay on a fixed scale: A 90+, B 80+, C 70+, D 60+, F below 60.</p>
+
+      <form id="student-form">
+        <h3 id="form-title">Add a student</h3>
+        <label class="field" for="student-name">
+          <span>Student name</span>
+          <input id="student-name" name="name" type="text" maxlength="80" autocomplete="name" required>
+        </label>
+        <label class="field" for="student-scores">
+          <span>Scores</span>
+          <input id="student-scores" name="scores" type="text" inputmode="decimal" placeholder="82, 91, 76" required>
+        </label>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" id="submit-btn" class="primary">Add student</button>
+          <button type="button" id="cancel-edit" class="ghost" hidden>Cancel</button>
+        </div>
+      </form>
+
+      <div class="actions split">
+        <button type="button" id="load-sample" class="ghost">Load sample class</button>
+        <button type="button" id="clear-class" class="ghost danger">Clear class</button>
+      </div>
+    </section>
+
+    <section class="panel summary" aria-labelledby="summary-heading">
+      <div class="panel-head">
+        <h2 id="summary-heading">Class summary</h2>
+        <p id="summary-note">Add a student to see the summary.</p>
+      </div>
+      <div id="stat-grid" class="stat-grid"></div>
+      <div class="summary-columns">
+        <div>
+          <h3>Grade spread</h3>
+          <div id="distribution" class="distribution"></div>
+        </div>
+        <div>
+          <h3>May need extra support</h3>
+          <ul id="support-list" class="support-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel roster" aria-labelledby="roster-heading">
+      <div class="panel-head row">
+        <div>
+          <h2 id="roster-heading">Roster</h2>
+          <p id="roster-count">No students yet.</p>
+        </div>
+        <button type="button" id="download-csv" class="ghost">Download CSV</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><button type="button" class="sort" data-sort="name">Name</button></th>
+              <th>Scores</th>
+              <th><button type="button" class="sort" data-sort="average">Average</button></th>
+              <th><button type="button" class="sort" data-sort="letter">Letter</button></th>
+              <th><button type="button" class="sort" data-sort="status">Status</button></th>
+              <th><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="roster-body"></tbody>
+        </table>
+      </div>
+      <p id="roster-empty" class="empty">The roster is empty. Add a student or load the sample class.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Results stay in this browser on this computer. Nothing is uploaded.</p>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
