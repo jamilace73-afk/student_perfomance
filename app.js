@@ -37,9 +37,33 @@ const rosterCount = document.querySelector("#roster-count");
 
 let editingId = null;
 let state = loadState();
+let installPrompt = null;
 
 passingInput.value = String(state.passingScore);
 render();
+
+const installAppButton = document.querySelector("#install-app");
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  installAppButton.hidden = false;
+});
+installAppButton.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  installAppButton.hidden = true;
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  installAppButton.hidden = true;
+});
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+  });
+}
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();

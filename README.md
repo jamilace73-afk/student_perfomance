@@ -16,17 +16,23 @@ The system is entirely static and runs in a browser. Student data is stored loca
 - Download the analyzed roster as a CSV file.
 - Load a sample class or clear the current class.
 - Preserve data in the browser using local storage.
+- Install as a mobile or PC app through supported browsers.
+- Use the installed app as a standalone, app-like experience.
+- Continue opening the core interface offline after the PWA resources are cached.
 
 ## System Structure
 
 ```text
 student-performance-analyzer/
-├── index.html      # Page structure and user interface
-├── styles.css      # Layout, colors, states, and responsive design
-├── app.js          # State, calculations, events, rendering, and CSV export
-├── launch_app.bat  # Windows application launcher
-├── .gitignore      # Files ignored by Git
-└── README.md       # System documentation
+├── index.html            # Page structure and user interface
+├── styles.css            # Responsive PC/mobile layout and states
+├── app.js                # State, calculations, PWA install, and CSV export
+├── manifest.webmanifest  # Mobile and PC app-install metadata
+├── service-worker.js     # Offline caching and PWA updates
+├── icon.svg              # App icon
+├── launch_app.bat        # Windows desktop launcher
+├── .gitignore            # Files ignored by Git
+└── README.md             # System documentation
 ```
 
 ### File responsibilities
@@ -53,7 +59,19 @@ Owns the application behavior:
 
 **`launch_app.bat`**
 
-Opens `index.html` directly in the default browser and does not depend on a local web server.
+Opens `index.html` directly in the default Windows browser and does not depend on a local web server.
+
+**`manifest.webmanifest`**
+
+Provides the app name, icon, start page, display mode, and color metadata required for installation on mobile and desktop browsers.
+
+**`service-worker.js`**
+
+Caches the application files for repeat visits and offline use. Installation and service-worker features require HTTPS or `localhost`.
+
+**`icon.svg`**
+
+Provides the icon displayed on app launchers and installed-app menus.
 
 ## System Architecture
 
@@ -274,7 +292,11 @@ CSV fields containing quotes or line breaks are escaped automatically.
 
 No installation is required for direct browser use. The application needs a modern browser that supports `localStorage`, `crypto.randomUUID()`, and ES6 JavaScript features.
 
-### Application launcher
+### PC website
+
+Open `index.html` directly in Chrome, Edge, Firefox, or another modern browser. For the best PWA installation and offline behavior, serve or host the project over HTTPS or `localhost`.
+
+### Windows application launcher
 
 Double-click `launch_app.bat` in the project folder.
 
@@ -284,7 +306,48 @@ The launcher performs these operations:
 2. Opens `index.html` directly in the default browser.
 3. Does not require Python, PHP, Node.js, or a running web server.
 
-The direct-browser method avoids connection errors at `127.0.0.1:8000` or `localhost:8000`. If the browser blocks local file access, use a local server option below instead.
+The direct-browser method avoids connection errors at `127.0.0.1:8000` or `localhost:8000`. If the browser blocks local file access, use a local server or the hosted website option below.
+
+### Install on Android
+
+1. Open the hosted GitHub Pages website in Chrome or another supported browser.
+2. Wait until the page finishes loading.
+3. Select **Install app** from the page or open the browser menu.
+4. Select **Install** or **Add to Home screen**.
+5. Open the application from the Android home screen or app drawer.
+
+### Install on iPhone or iPad
+
+1. Open the hosted GitHub Pages website in Safari.
+2. Select the Share button.
+3. Select **Add to Home Screen**.
+4. Confirm the name and select **Add**.
+5. Open the app from the Home Screen. iPhone installation may not show the in-page install button because Apple uses the Safari Share menu.
+
+### Install on Windows or macOS
+
+1. Open the hosted website in Chrome or Edge.
+2. Select **Install app** on the page or use the install icon in the browser address bar.
+3. Confirm **Install**.
+4. Launch the application from the Start menu, Applications folder, desktop shortcut, or browser app list.
+
+### Host as a public website
+
+The repository can be published with GitHub Pages:
+
+1. Open the repository on GitHub.
+2. Select **Settings**.
+3. Select **Pages** under Code and automation.
+4. Under Build and deployment, select **Deploy from a branch**.
+5. Select the `main` branch and `/ (root)` folder.
+6. Select **Save**.
+7. Open the GitHub Pages URL shown in Settings after deployment completes.
+
+The public website URL is generally:
+
+```text
+https://jamilace73-afk.github.io/student_perfomance/
+```
 
 ### Option 1: Open directly
 
@@ -322,6 +385,11 @@ http://localhost:8000
 - Reload the browser and confirm that saved data remains.
 - Download CSV and open it in a spreadsheet program.
 - Check the layout at desktop and mobile widths.
+- Open the hosted website over HTTPS and confirm the install button appears where supported.
+- Install the PWA on Android or iPhone and open it from the home screen.
+- Install the PWA on Windows or macOS and open it as a standalone app.
+- Reload the app while offline after the service worker has cached it.
+- Confirm that adding or editing students still works in the installed app.
 
 ## Browser Data Notes
 

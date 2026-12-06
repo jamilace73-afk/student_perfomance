@@ -37,6 +37,7 @@ h3 { margin: 0 0 0.75rem; font-size: 1.2rem; }
 p { margin: 0; }
 
 button, input { font: inherit; color: inherit; }
+button, input { touch-action: manipulation; }
 
 .masthead, main, footer { width: min(1120px, calc(100% - 2rem)); margin-inline: auto; }
 
@@ -190,6 +191,19 @@ footer { padding: 0 0 2rem; color: var(--muted); font-size: 0.92rem; }
   .roster, .summary { grid-column: 2; }
   .entry { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
 }
+
+@media (display-mode: standalone) {
+  .masthead { padding-top: max(1.25rem, env(safe-area-inset-top)); }
+}
+
+.masthead-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.install-app { flex: 0 0 auto; }
 
 @media (max-width: 720px) {
   .stat-grid, .summary-columns { grid-template-columns: 1fr 1fr; }
