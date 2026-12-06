@@ -1,0 +1,331 @@
+# Student Academic Performance Analyzer
+
+A browser-based tool for recording student scores, calculating academic performance, identifying students who need support, and exporting class data to CSV.
+
+The system is entirely static and runs in a browser. Student data is stored locally with `localStorage`; it is not sent to a server.
+
+## Features
+
+- Add, edit, and remove students.
+- Enter multiple scores separated by commas, semicolons, or spaces.
+- Calculate a student's average and letter grade.
+- Change the passing score for the class.
+- View class average, median, highest score, pass rate, and grade distribution.
+- Identify students who are below the passing score.
+- Sort the roster by name, average, letter grade, or support status.
+- Download the analyzed roster as a CSV file.
+- Load a sample class or clear the current class.
+- Preserve data in the browser using local storage.
+
+## System Structure
+
+```text
+student-performance-analyzer/
+├── index.html      # Page structure and user interface
+├── styles.css      # Layout, colors, states, and responsive design
+├── app.js          # State, calculations, events, rendering, and CSV export
+├── launch_app.bat  # Windows application launcher
+├── .gitignore      # Files ignored by Git
+└── README.md       # System documentation
+```
+
+### File responsibilities
+
+**`index.html`**
+
+Defines the passing-score field, student form, class summary, support list, roster table, and action buttons.
+
+**`styles.css`**
+
+Controls the visual layout and responsive behavior. It also styles passing and support states, grade bars, table rows, and mobile layouts.
+
+**`app.js`**
+
+Owns the application behavior:
+
+- Loads and saves state in `localStorage`.
+- Validates student names and scores.
+- Calculates averages and letter grades.
+- Calculates class statistics.
+- Sorts and renders the roster.
+- Handles editing and removing records.
+- Creates and downloads CSV files.
+
+**`launch_app.bat`**
+
+Opens `index.html` directly in the default browser and does not depend on a local web server.
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    A[Open index.html] --> B[Load state from localStorage]
+    B --> C{Saved data valid?}
+    C -->|Yes| D[Restore passing score, sort, and students]
+    C -->|No| E[Create fresh state]
+    D --> F[Analyze and sort students]
+    E --> F
+    F --> G[Render class summary and roster]
+    G --> H{User action}
+
+    H -->|Add or edit student| I[Submit student form]
+    H -->|Change passing score| J[Update passing score]
+    H -->|Sort roster| K[Update sort settings]
+    H -->|Load sample or clear| L[Update student list]
+    H -->|Remove student| M[Confirm and remove student]
+    H -->|Download CSV| N[Generate and download CSV]
+
+    I --> O[Validate name and scores]
+    O -->|Invalid| P[Show form error]
+    P --> G
+    O -->|Valid| Q[Save student and update state]
+    J --> Q
+    K --> Q
+    L --> Q
+    M --> Q
+
+    Q --> R[Save state to localStorage]
+    R --> F
+    N --> G
+```
+
+### Student entry flow
+
+```mermaid
+flowchart TD
+    A[Submit Add or Update student] --> B{Is name empty?}
+    B -->|Yes| C[Show Enter the student's name]
+    B -->|No| D{Are scores present?}
+    D -->|No| E[Show Enter at least one score]
+    D -->|Yes| F[Split scores by comma, semicolon, or space]
+    F --> G{Are all scores numbers from 0 to 100?}
+    G -->|No| H[Show the invalid score]
+    G -->|Yes| I{Is a student being edited?}
+    I -->|Yes| J[Replace the existing student]
+    I -->|No| K[Create a student with a random ID]
+    J --> L[Calculate average and letter grade]
+    K --> L
+    L --> M[Determine support status]
+    M --> N[Save state and rerender the system]
+    C --> A
+    E --> A
+    H --> A
+```
+
+The browser is the system boundary. There is no database, API, authentication, or server-side processing.
+
+## Data Model
+
+The application stores the following state:
+
+```text
+{
+  passingScore: number,
+  sort: {
+    key: "name" | "average" | "letter" | "status",
+    dir: "asc" | "desc"
+  },
+  students: [
+    {
+      id: string,
+      name: string,
+      scores: number[]
+    }
+  ]
+}
+```
+
+The state is saved under the local storage key:
+
+```text
+student-performance-analyzer
+```
+
+## Calculations
+
+### Student average
+
+The average is the sum of the student's scores divided by the number of scores.
+
+$$
+\text{Average} = \frac{\text{Sum of scores}}{\text{Number of scores}}
+$$
+
+The result is rounded to one decimal place.
+
+### Letter grade
+
+| Letter | Minimum average |
+|---|---:|
+| A | 90 |
+| B | 80 |
+| C | 70 |
+| D | 60 |
+| F | Below 60 |
+
+### Support status
+
+A student needs support when the student's average is below the configured passing score.
+
+### Class statistics
+
+- **Class average:** The arithmetic mean of student averages.
+- **Median:** The middle student average after all averages are sorted.
+- **Highest:** The largest student average.
+- **Pass rate:** The percentage of students at or above the passing score.
+- **Grade spread:** The number of students in each letter-grade band.
+
+## Step-by-Step Procedure
+
+### 1. Open the system
+
+1. Open `index.html` in a modern browser.
+2. The class summary and roster are initially empty unless data is already saved in this browser.
+3. If no local server is used, open the file directly from VS Code or File Explorer.
+
+### 2. Set the passing score
+
+1. Find the **Passing score** field in the Scores panel.
+2. Enter a whole number from `0` to `100`.
+3. The score is applied as soon as the field changes.
+4. Students with averages below this value are marked for support.
+
+### 3. Add a student
+
+1. Enter the student's name in **Student name**.
+2. Enter one or more scores in **Scores**.
+3. Separate scores with commas, semicolons, or spaces.
+4. Make sure every score is between `0` and `100`.
+5. Select **Add student**.
+6. The system recalculates the summary and updates the roster.
+
+Example:
+
+```text
+Name: Amira Hassan
+Scores: 92, 88, 95
+```
+
+The student's average is:
+
+```text
+(92 + 88 + 95) / 3 = 91.7
+```
+
+### 4. Edit a student
+
+1. Find the student in the roster.
+2. Select **Edit**.
+3. Update the name or scores in the Scores panel.
+4. Select **Update student**.
+5. Select **Cancel** to leave edit mode without saving changes.
+
+### 5. Remove a student
+
+1. Select **Remove** in the student's row.
+2. Confirm the deletion prompt.
+3. The roster and class summary update automatically.
+
+### 6. Review the class summary
+
+The Class summary panel shows:
+
+- Class average.
+- Median student average.
+- Highest student average.
+- Pass rate.
+- Grade spread.
+- Students who may need extra support.
+
+Support is based on the current passing score and is recalculated after every score or threshold change.
+
+### 7. Sort the roster
+
+Select a roster column header to sort by:
+
+- Name.
+- Average.
+- Letter grade.
+- Support status.
+
+Selecting the same header again reverses the sort direction.
+
+### 8. Load example data
+
+1. Select **Load sample class**.
+2. Confirm when the system asks to replace the current roster.
+3. The sample class and a passing score of `70` are loaded.
+
+### 9. Clear the class
+
+1. Select **Clear class**.
+2. Confirm the removal prompt.
+3. Every student is removed from the local state.
+
+### 10. Download CSV
+
+1. Select **Download CSV**.
+2. The browser downloads `class-performance.csv`.
+3. The file contains name, scores, average, letter grade, and status columns.
+
+CSV fields containing quotes or line breaks are escaped automatically.
+
+## Running the Project
+
+No installation is required for direct browser use. The application needs a modern browser that supports `localStorage`, `crypto.randomUUID()`, and ES6 JavaScript features.
+
+### Application launcher
+
+Double-click `launch_app.bat` in the project folder.
+
+The launcher performs these operations:
+
+1. Changes into the project folder automatically.
+2. Opens `index.html` directly in the default browser.
+3. Does not require Python, PHP, Node.js, or a running web server.
+
+The direct-browser method avoids connection errors at `127.0.0.1:8000` or `localhost:8000`. If the browser blocks local file access, use a local server option below instead.
+
+### Option 1: Open directly
+
+Open `index.html` in Chrome, Edge, Firefox, or another modern browser.
+
+### Option 2: Run from VS Code
+
+1. Open the project folder in VS Code.
+2. Install or use the Live Server extension.
+3. Start Live Server from `index.html` or the status bar.
+4. Open the URL shown by Live Server.
+
+You can also serve the folder with Python:
+
+```powershell
+cd c:\Users\Don\student-performance-analyzer
+python -m http.server 8000
+```
+
+Then open:
+
+```text
+http://localhost:8000
+```
+
+## Testing Checklist
+
+- Add a valid student and confirm the average.
+- Try an empty name and an invalid score.
+- Edit an existing student.
+- Remove a student after confirming the prompt.
+- Change the passing score above and below a student's average.
+- Load and clear the sample class.
+- Sort each roster column in both directions.
+- Reload the browser and confirm that saved data remains.
+- Download CSV and open it in a spreadsheet program.
+- Check the layout at desktop and mobile widths.
+
+## Browser Data Notes
+
+- Data remains in the current browser profile and origin.
+- Clearing browser storage removes the saved roster.
+- Opening the file by a different method or in a different browser may use separate storage.
+- This system is suitable for local demonstrations and coursework, not as a secure multi-user student record system.
