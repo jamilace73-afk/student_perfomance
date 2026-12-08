@@ -22,11 +22,23 @@ body {
   min-height: 100vh;
   color: var(--ink);
   background:
-    radial-gradient(circle at top left, rgba(13, 106, 100, 0.08), transparent 32rem),
-    var(--paper);
+    linear-gradient(rgba(243, 239, 230, 0.82), rgba(243, 239, 230, 0.82)),
+    url("icon.svj.jpeg") center / cover fixed no-repeat;
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.5;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: -24px;
+  z-index: -1;
+  background: url("icon.svj.jpeg") center / cover no-repeat;
+  filter: blur(18px);
+  transform: scale(1.08);
+  opacity: 0.38;
+  pointer-events: none;
 }
 
 h1, h2, h3 { font-family: var(--serif); font-weight: 560; letter-spacing: -0.02em; }
@@ -54,10 +66,12 @@ button, input { touch-action: manipulation; }
 
 main { display: grid; gap: 1rem; padding-bottom: 2rem; }
 .panel {
-  background: var(--card);
-  border: 1px solid var(--line);
+  background: rgba(255, 253, 248, 0.82);
+  border: 1px solid rgba(227, 217, 200, 0.82);
   border-radius: 18px;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(14px) saturate(115%);
+  -webkit-backdrop-filter: blur(14px) saturate(115%);
   padding: 1.25rem 1.3rem 1.4rem;
 }
 .panel-head p, .hint { color: var(--muted); margin-top: 0.35rem; }
@@ -206,6 +220,23 @@ footer { padding: 0 0 2rem; color: var(--muted); font-size: 0.92rem; }
 .install-app { flex: 0 0 auto; }
 
 @media (max-width: 720px) {
+  body {
+    background:
+      linear-gradient(rgba(243, 239, 230, 0.86), rgba(243, 239, 230, 0.86)),
+      url("icon.svj.jpeg") center / cover fixed no-repeat;
+  }
+
+  body::before {
+    filter: blur(12px);
+    opacity: 0.32;
+  }
+
+  .panel {
+    background: rgba(255, 253, 248, 0.88);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
   .stat-grid, .summary-columns { grid-template-columns: 1fr 1fr; }
   .summary-columns { grid-template-columns: 1fr; }
   .panel-head.row { align-items: start; flex-direction: column; }

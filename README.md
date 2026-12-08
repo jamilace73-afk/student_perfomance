@@ -20,6 +20,7 @@ The system is entirely static and runs in a browser. Student data is stored in t
 - Install as a mobile or PC app through supported browsers.
 - Use the installed app as a standalone, app-like experience.
 - Continue opening the core interface offline after the PWA resources are cached.
+- Display the uploaded icon as a fixed, translucent, blurred page background.
 
 ## System Structure
 
@@ -45,7 +46,7 @@ Defines the passing-score field, student form, class summary, support list, rost
 
 **`styles.css`**
 
-Controls the visual layout and responsive behavior. It also styles passing and support states, grade bars, table rows, and mobile layouts.
+Controls the visual layout and responsive behavior. It uses `icon.svj.jpeg` as a fixed blurred page background and applies translucent, frosted glass styling to interface panels. It also styles passing and support states, grade bars, table rows, and mobile layouts.
 
 **`app.js`**
 
