@@ -2,7 +2,7 @@
 
 A browser-based tool for recording student scores, calculating academic performance, identifying students who need support, and exporting class data to CSV.
 
-The system is entirely static and runs in a browser. Student data is stored locally with `localStorage`; it is not sent to a server.
+The system is entirely static and runs in a browser. Student data is stored in the browser with IndexedDB; it is not sent to a server.
 
 ## Features
 
@@ -15,7 +15,8 @@ The system is entirely static and runs in a browser. Student data is stored loca
 - Sort the roster by name, average, letter grade, or support status.
 - Download the analyzed roster as a CSV file.
 - Load a sample class or clear the current class.
-- Preserve data in the browser using local storage.
+- Preserve data in the browser using IndexedDB.
+- Automatically migrate data saved by earlier versions in localStorage.
 - Install as a mobile or PC app through supported browsers.
 - Use the installed app as a standalone, app-like experience.
 - Continue opening the core interface offline after the PWA resources are cached.
@@ -27,6 +28,7 @@ student-performance-analyzer/
 ├── index.html            # Page structure and user interface
 ├── styles.css            # Responsive PC/mobile layout and states
 ├── app.js                # State, calculations, PWA install, and CSV export
+├── database.js           # IndexedDB storage, migration, and data validation
 ├── manifest.webmanifest  # Mobile and PC app-install metadata
 ├── service-worker.js     # Offline caching and PWA updates
 ├── icon.svg              # App icon
@@ -49,13 +51,24 @@ Controls the visual layout and responsive behavior. It also styles passing and s
 
 Owns the application behavior:
 
-- Loads and saves state in `localStorage`.
+- Loads state through `database.js` before the first render.
 - Validates student names and scores.
 - Calculates averages and letter grades.
 - Calculates class statistics.
 - Sorts and renders the roster.
 - Handles editing and removing records.
 - Creates and downloads CSV files.
+
+**`database.js`**
+
+Owns browser database operations:
+
+- Opens the `student-performance-analyzer-db` IndexedDB database.
+- Stores application state in the `application-state` object store.
+- Reads and validates the `class-data` state record.
+- Migrates one-time data from the legacy `student-performance-analyzer` localStorage key.
+- Removes the legacy localStorage record after migration is saved successfully.
+- Provides fresh-state defaults when no saved database record exists.
 
 **`launch_app.bat`**
 
@@ -77,7 +90,7 @@ Provides the icon displayed on app launchers and installed-app menus.
 
 ```mermaid
 flowchart TD
-    A[Open index.html] --> B[Load state from localStorage]
+    A[Open index.html] --> B[Open IndexedDB database]
     B --> C{Saved data valid?}
     C -->|Yes| D[Restore passing score, sort, and students]
     C -->|No| E[Create fresh state]
@@ -102,7 +115,7 @@ flowchart TD
     L --> Q
     M --> Q
 
-    Q --> R[Save state to localStorage]
+    Q --> R[Save state to IndexedDB]
     R --> F
     N --> G
 ```
@@ -124,13 +137,13 @@ flowchart TD
     J --> L[Calculate average and letter grade]
     K --> L
     L --> M[Determine support status]
-    M --> N[Save state and rerender the system]
+    M --> N[Save state to IndexedDB and rerender]
     C --> A
     E --> A
     H --> A
 ```
 
-The browser is the system boundary. There is no database, API, authentication, or server-side processing.
+The browser is the system boundary. The application uses browser IndexedDB for persistent local data. It has no API, authentication, or server-side database in the current static deployment.
 
 ## Data Model
 
@@ -153,11 +166,45 @@ The application stores the following state:
 }
 ```
 
-The state is saved under the local storage key:
+## IndexedDB Database Structure
+
+The browser database has the following structure:
 
 ```text
-student-performance-analyzer
+Database: student-performance-analyzer-db
+Database version: 1
+Object store: application-state
+Record key: class-data
+Record value: passingScore, sort, and students
 ```
+
+The IndexedDB value follows this format:
+
+```text
+{
+  passingScore: number,
+  sort: {
+    key: "name" | "average" | "letter" | "status",
+    dir: "asc" | "desc"
+  },
+  students: [
+    {
+      id: string,
+      name: string,
+      scores: number[]
+    }
+  ]
+}
+```
+
+### Database migration
+
+1. The application opens IndexedDB.
+2. It checks for the `class-data` record.
+3. If the record does not exist, it checks the legacy `student-performance-analyzer` localStorage key.
+4. Legacy data is normalized and stored in IndexedDB.
+5. The legacy localStorage record is removed after a successful database write.
+6. New or edited records are written directly to IndexedDB.
 
 ## Calculations
 
@@ -290,7 +337,7 @@ CSV fields containing quotes or line breaks are escaped automatically.
 
 ## Running the Project
 
-No installation is required for direct browser use. The application needs a modern browser that supports `localStorage`, `crypto.randomUUID()`, and ES6 JavaScript features.
+No installation is required for direct browser use. The application needs a modern browser that supports IndexedDB, `crypto.randomUUID()`, `localStorage` for one-time migration, and ES6 JavaScript features.
 
 ### PC website
 
@@ -382,7 +429,9 @@ http://localhost:8000
 - Change the passing score above and below a student's average.
 - Load and clear the sample class.
 - Sort each roster column in both directions.
-- Reload the browser and confirm that saved data remains.
+- Reload the browser and confirm that saved data remains in IndexedDB.
+- Add a student, close the browser, reopen the app, and confirm it persists.
+- Clear the browser data for this origin and confirm the database can be recreated.
 - Download CSV and open it in a spreadsheet program.
 - Check the layout at desktop and mobile widths.
 - Open the hosted website over HTTPS and confirm the install button appears where supported.
@@ -394,6 +443,7 @@ http://localhost:8000
 ## Browser Data Notes
 
 - Data remains in the current browser profile and origin.
-- Clearing browser storage removes the saved roster.
+- IndexedDB stores the saved roster; clearing site data removes the database and roster.
+- LocalStorage is used only once for migration from older versions.
 - Opening the file by a different method or in a different browser may use separate storage.
 - This system is suitable for local demonstrations and coursework, not as a secure multi-user student record system.

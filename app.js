@@ -1,5 +1,3 @@
-const STORAGE_KEY = "student-performance-analyzer";
-
 const LETTERS = [
   { letter: "A", min: 90 },
   { letter: "B", min: 80 },
@@ -36,11 +34,21 @@ const rosterEmpty = document.querySelector("#roster-empty");
 const rosterCount = document.querySelector("#roster-count");
 
 let editingId = null;
-let state = loadState();
+let state = StudentDatabase.freshState();
 let installPrompt = null;
 
-passingInput.value = String(state.passingScore);
-render();
+async function initializeDatabase() {
+  try {
+    state = await StudentDatabase.loadState();
+  } catch (error) {
+    state = StudentDatabase.freshState();
+    showError("The browser database could not be opened. Changes may not remain after closing the page.");
+  }
+  passingInput.value = String(state.passingScore);
+  render();
+}
+
+initializeDatabase();
 
 const installAppButton = document.querySelector("#install-app");
 window.addEventListener("beforeinstallprompt", (event) => {
@@ -434,32 +442,10 @@ function csvEscape(value) {
   return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-function loadState() {
+async function saveState() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "");
-    if (!saved || !Array.isArray(saved.students)) return freshState();
-    const passingScore = Number(saved.passingScore);
-    return {
-      passingScore: Number.isInteger(passingScore) && passingScore >= 0 && passingScore <= 100 ? passingScore : 70,
-      sort: saved.sort?.key ? saved.sort : { key: "name", dir: "asc" },
-      students: saved.students
-        .filter((student) => student && typeof student.name === "string" && Array.isArray(student.scores))
-        .map((student) => ({
-          id: typeof student.id === "string" ? student.id : crypto.randomUUID(),
-          name: student.name,
-          scores: student.scores.filter((score) => Number.isFinite(score)),
-        }))
-        .filter((student) => student.scores.length),
-    };
-  } catch {
-    return freshState();
+    await StudentDatabase.saveState(state);
+  } catch (error) {
+    showError("The change was applied, but the browser database could not save it.");
   }
-}
-
-function freshState() {
-  return { passingScore: 70, students: [], sort: { key: "name", dir: "asc" } };
-}
-
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }

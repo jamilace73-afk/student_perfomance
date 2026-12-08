@@ -1,9 +1,10 @@
-const CACHE_NAME = "student-performance-analyzer-v1";
+const CACHE_NAME = "student-performance-analyzer-v2";
 const APP_FILES = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./database.js",
   "./manifest.webmanifest",
   "./icon.svg",
 ];
