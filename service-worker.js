@@ -1,4 +1,4 @@
-const CACHE_NAME = "student-performance-analyzer-v3";
+const CACHE_NAME = "student-performance-analyzer-v4";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -6,7 +6,7 @@ const APP_FILES = [
   "./app.js",
   "./database.js",
   "./manifest.webmanifest",
-  "./icon.svg",
+  "./icon.svj.jpeg",
 ];
 
 self.addEventListener("install", (event) => {

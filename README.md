@@ -31,7 +31,7 @@ student-performance-analyzer/
 ├── database.js           # IndexedDB storage, migration, and data validation
 ├── manifest.webmanifest  # Mobile and PC app-install metadata
 ├── service-worker.js     # Offline caching and PWA updates
-├── icon.svg              # App icon
+├── icon.svj.jpeg         # Uploaded system app icon
 ├── launch_app.bat        # Windows desktop launcher
 ├── .gitignore            # Files ignored by Git
 └── README.md             # System documentation
@@ -82,9 +82,9 @@ Provides the app name, icon, start page, display mode, and color metadata requir
 
 Caches the application files for repeat visits and offline use. Installation and service-worker features require HTTPS or `localhost`.
 
-**`icon.svg`**
+**`icon.svj.jpeg`**
 
-Provides the icon displayed on app launchers and installed-app menus.
+Provides the uploaded Academic Analyzer icon displayed in browsers, app launchers, and installed-app menus.
 
 ## System Architecture
 
