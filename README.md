@@ -64,10 +64,10 @@ Owns the application behavior:
 Owns browser database operations:
 
 - Opens the `student-performance-analyzer-db` IndexedDB database.
-- Stores application state in the `application-state` object store.
-- Reads and validates the `class-data` state record.
-- Migrates one-time data from the legacy `student-performance-analyzer` localStorage key.
-- Removes the legacy localStorage record after migration is saved successfully.
+- Uses separate `settings`, `students`, and `scores` object stores.
+- Reads and validates each database table before rendering.
+- Migrates data from the version 1 `application-state` store and legacy localStorage key.
+- Replaces the table records atomically whenever application state is saved.
 - Provides fresh-state defaults when no saved database record exists.
 
 **`launch_app.bat`**
@@ -168,43 +168,74 @@ The application stores the following state:
 
 ## IndexedDB Database Structure
 
-The browser database has the following structure:
+The browser database uses one database with three separate tables:
 
 ```text
 Database: student-performance-analyzer-db
-Database version: 1
-Object store: application-state
-Record key: class-data
-Record value: passingScore, sort, and students
+Database version: 2
+
+Table: settings
+Primary key: key
+Columns: key, passingScore, sort
+
+Table: students
+Primary key: id
+Columns: id, name
+
+Table: scores
+Primary key: id
+Index: studentId
+Columns: id, studentId, position, value
 ```
 
-The IndexedDB value follows this format:
+### Settings table
 
 ```text
 {
+  key: "class",
   passingScore: number,
   sort: {
     key: "name" | "average" | "letter" | "status",
     dir: "asc" | "desc"
-  },
-  students: [
-    {
-      id: string,
-      name: string,
-      scores: number[]
-    }
-  ]
+  }
 }
 ```
 
+### Students table
+
+```text
+{
+  id: string,
+  name: string
+}
+```
+
+### Scores table
+
+```text
+{
+  id: string,
+  studentId: string,
+  position: number,
+  value: number
+}
+```
+
+### Relationships
+
+`studentId` in the scores table references `id` in the students table. Scores are ordered by `position` inside each student's record.
+
 ### Database migration
 
-1. The application opens IndexedDB.
-2. It checks for the `class-data` record.
-3. If the record does not exist, it checks the legacy `student-performance-analyzer` localStorage key.
-4. Legacy data is normalized and stored in IndexedDB.
-5. The legacy localStorage record is removed after a successful database write.
-6. New or edited records are written directly to IndexedDB.
+1. The application opens database version 2.
+2. It creates or upgrades the `settings`, `students`, and `scores` tables.
+3. It checks the new tables for saved student and setting records.
+4. If the new tables are empty, it checks the version 1 `application-state` object store.
+5. If no version 1 record exists, it checks the legacy `student-performance-analyzer` localStorage key.
+6. Legacy student names and score arrays are split into normalized student and score records.
+7. Settings are stored separately in the settings table.
+8. The legacy localStorage record is removed after migration.
+9. New, edited, sorted, or removed records update all affected tables together in one transaction.
 
 ## Calculations
 
@@ -429,7 +460,7 @@ http://localhost:8000
 - Change the passing score above and below a student's average.
 - Load and clear the sample class.
 - Sort each roster column in both directions.
-- Reload the browser and confirm that saved data remains in IndexedDB.
+- Reload the browser and confirm that data remains in the settings, students, and scores tables.
 - Add a student, close the browser, reopen the app, and confirm it persists.
 - Clear the browser data for this origin and confirm the database can be recreated.
 - Download CSV and open it in a spreadsheet program.
@@ -443,7 +474,7 @@ http://localhost:8000
 ## Browser Data Notes
 
 - Data remains in the current browser profile and origin.
-- IndexedDB stores the saved roster; clearing site data removes the database and roster.
-- LocalStorage is used only once for migration from older versions.
+- IndexedDB stores settings, students, and scores in separate tables; clearing site data removes the database and roster.
+- LocalStorage is used only once to migrate data from older versions.
 - Opening the file by a different method or in a different browser may use separate storage.
 - This system is suitable for local demonstrations and coursework, not as a secure multi-user student record system.

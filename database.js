@@ -1,8 +1,6 @@
 const StudentDatabase = (() => {
   const DATABASE_NAME = "student-performance-analyzer-db";
-  const DATABASE_VERSION = 1;
-  const STORE_NAME = "application-state";
-  const STATE_KEY = "class-data";
+  const DATABASE_VERSION = 2;
   const LEGACY_STORAGE_KEY = "student-performance-analyzer";
 
   function openDatabase() {
@@ -15,8 +13,15 @@ const StudentDatabase = (() => {
       const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
       request.onupgradeneeded = () => {
         const database = request.result;
-        if (!database.objectStoreNames.contains(STORE_NAME)) {
-          database.createObjectStore(STORE_NAME);
+        if (!database.objectStoreNames.contains("settings")) {
+          database.createObjectStore("settings", { keyPath: "key" });
+        }
+        if (!database.objectStoreNames.contains("students")) {
+          database.createObjectStore("students", { keyPath: "id" });
+        }
+        if (!database.objectStoreNames.contains("scores")) {
+          const scores = database.createObjectStore("scores", { keyPath: "id" });
+          scores.createIndex("studentId", "studentId", { unique: false });
         }
       };
       request.onsuccess = () => resolve(request.result);
@@ -24,20 +29,15 @@ const StudentDatabase = (() => {
     });
   }
 
-  function runStore(database, mode, operation) {
+  function requestResult(request) {
     return new Promise((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, mode);
-      const store = transaction.objectStore(STORE_NAME);
-      const request = operation(store);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
   }
 
   function normalizeState(saved) {
-    if (!saved || !Array.isArray(saved.students)) {
-      return freshState();
-    }
+    if (!saved || !Array.isArray(saved.students)) return freshState();
 
     const passingScore = Number(saved.passingScore);
     return {
@@ -68,33 +68,97 @@ const StudentDatabase = (() => {
     return { passingScore: 70, students: [], sort: { key: "name", dir: "asc" } };
   }
 
+  async function getAll(store) {
+    return requestResult(store.getAll());
+  }
+
   async function loadState() {
     const database = await openDatabase();
-    let saved = await runStore(database, "readonly", (store) => store.get(STATE_KEY));
 
-    if (!saved) {
+    const readTransaction = database.transaction(["settings", "students", "scores"], "readonly");
+    const settingsStore = readTransaction.objectStore("settings");
+    const studentsStore = readTransaction.objectStore("students");
+    const scoresStore = readTransaction.objectStore("scores");
+
+    const [settings, students, scores] = await Promise.all([
+      getAll(settingsStore),
+      getAll(studentsStore),
+      getAll(scoresStore),
+    ]);
+
+    let state;
+    if (students.length || settings.length) {
+      const classSettings = settings.find((item) => item.key === "class") || {};
+      state = normalizeState({
+        passingScore: classSettings.passingScore,
+        sort: classSettings.sort,
+        students: students.map((student) => ({
+          id: student.id,
+          name: student.name,
+          scores: scores
+            .filter((score) => score.studentId === student.id)
+            .sort((a, b) => a.position - b.position)
+            .map((score) => score.value),
+        })),
+      });
+    } else {
       try {
-        saved = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || "null");
-      } catch {
-        saved = null;
+        const legacyDatabase = database.transaction("application-state", "readonly")
+          .objectStore("application-state")
+          .get("class-data");
+        const legacyState = await requestResult(legacyDatabase);
+        state = normalizeState(legacyState || JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || "null"));
+      } catch (error) {
+        try {
+          state = normalizeState(JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || "null"));
+        } catch {
+          state = freshState();
+        }
+      }
+
+      if (state.students.length || state.passingScore !== 70) {
+        await saveState(state, database);
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
       }
     }
 
-    const state = normalizeState(saved);
-    if (!saved) {
-      await runStore(database, "readwrite", (store) => store.put(state, STATE_KEY));
-    } else {
-      await runStore(database, "readwrite", (store) => store.put(state, STATE_KEY));
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-    }
     database.close();
     return state;
   }
 
-  async function saveState(state) {
-    const database = await openDatabase();
-    await runStore(database, "readwrite", (store) => store.put(normalizeState(state), STATE_KEY));
-    database.close();
+  function saveState(state, existingDatabase) {
+    return (async () => {
+      const normalized = normalizeState(state);
+      const database = existingDatabase || await openDatabase();
+      const transaction = database.transaction(["settings", "students", "scores"], "readwrite");
+
+      transaction.objectStore("settings").clear();
+      transaction.objectStore("settings").put({
+        key: "class",
+        passingScore: normalized.passingScore,
+        sort: normalized.sort,
+      });
+
+      const students = transaction.objectStore("students");
+      const scores = transaction.objectStore("scores");
+      students.clear();
+      scores.clear();
+
+      normalized.students.forEach((student) => {
+        students.put({ id: student.id, name: student.name });
+        student.scores.forEach((value, position) => {
+          scores.put({ id: `${student.id}:${position}`, studentId: student.id, position, value });
+        });
+      });
+
+      await new Promise((resolve, reject) => {
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+
+      if (!existingDatabase) database.close();
+    })();
   }
 
   return { loadState, saveState, freshState };
