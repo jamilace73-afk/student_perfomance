@@ -315,13 +315,14 @@ A student needs support when the student's average is below the configured passi
 2. Open the hosted HTTPS app or run `launch_app.bat` (Python 3 required) to use `http://localhost`.
 3. Select **Create a user account** and provide a username, email, and password, or sign in with an existing email or username.
 4. Confirm the email if Supabase email confirmation is enabled.
+   When signing up locally, keep the local server running and open the confirmation link on the same computer, using the same `localhost` or `127.0.0.1` address.
 5. New self-registered accounts receive the user role. A project owner must bootstrap the first admin; after that, admins can invite other administrators.
 
 ### Configure Supabase
 
 1. Create a Supabase project and apply `supabase/migrations/20261209180000_accounts_and_shared_class.sql`.
 2. Deploy the `username-login` and `create-admin` Edge Functions from the `supabase/` directory.
-3. Enable email confirmation, set the minimum password length to 12, configure SMTP for confirmation/invitation emails, and add the local `http://localhost:8000` and GitHub Pages app URLs to the Auth redirect allowlist.
+3. Enable email confirmation, set the minimum password length to 12, configure SMTP for confirmation/invitation emails, and add `http://localhost:8000/**`, `http://127.0.0.1:8000/**`, and the GitHub Pages app URL to the Auth redirect allowlist.
 4. Set the project URL and publishable/anon key in `app-config.js` for local work.
 5. Register your first account as a user. Confirm its email, then use the Supabase SQL Editor to change its `auth.users.raw_app_meta_data.role` to `admin`; sign out and back in to refresh the role claim.
 6. Use **Invite administrator** from the admin panel for later admin accounts.

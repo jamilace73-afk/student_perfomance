@@ -49,6 +49,8 @@ Supabase Auth stores and refreshes the browser session. The frontend displays a 
 4. Open the confirmation email and follow the link if email confirmation is enabled.
 5. Sign in with the email or username and the password.
 
+When signing up locally, keep the local server running until confirmation is complete. Open the email link on the same computer and use the same local address (`localhost` or `127.0.0.1`) that you used to register. If you open it on another device, `localhost` refers to that other device.
+
 The database trigger creates the profile and assigns the trusted `user` role. The signup form never accepts a role field.
 
 ### Bootstrap the first admin
@@ -235,7 +237,7 @@ If Python is installed, open PowerShell in the project folder:
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open `http://localhost:8000`. Add the exact localhost origin to Supabase Auth's allowed redirect URLs. Stop the server with Ctrl+C. Opening `index.html` as a `file://` URL is not supported for authentication.
+Open `http://localhost:8000` or `http://127.0.0.1:8000`. Add both `http://localhost:8000/**` and `http://127.0.0.1:8000/**` to Supabase Auth's allowed redirect URLs. Stop the server with Ctrl+C. Opening `index.html` as a `file://` URL is not supported for authentication.
 
 ## 9. Publish to GitHub Pages
 
@@ -245,8 +247,8 @@ Open `http://localhost:8000`. Add the exact localhost origin to Supabase Auth's 
 2. In the Supabase Auth settings:
    - Enable email confirmations.
    - Set the minimum password length to 12.
-   - Set the Site URL to the deployed GitHub Pages URL.
-   - Add the deployed site and local `http://localhost:8000` origin to the redirect URL allowlist.
+   - Set the Site URL to `https://jamilace73-afk.github.io/student_perfomance/`.
+   - Add `https://jamilace73-afk.github.io/student_perfomance/**`, `http://localhost:8000/**`, and `http://127.0.0.1:8000/**` to the redirect URL allowlist. The local entries allow confirmation links to return to either address used by the local launcher and development server.
    - Configure SMTP so signup confirmations and admin invitations can be delivered.
 3. In PowerShell, install or use the Supabase CLI, then link and apply the database migration:
 
