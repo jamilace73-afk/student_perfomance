@@ -25,18 +25,20 @@ For the detailed system description, feature procedures, implementation overview
 - Display the uploaded icon as a fixed, translucent, blurred page background.
 - Register a user account with username, email, and password.
 - Sign in with email or username.
-- Invite administrator accounts from the admin panel; regular users cannot grant themselves admin roles.
-- Share class data between authenticated accounts while allowing only admins to change it.
+- Request an administrator account from the login page; requests remain user-only until a Super Admin approves them.
+- Give Super Admins full class and account management while monitoring Admins can view activity logs only.
+- Record user sign-ins, class-result views, and administrative changes in a 90-day audit log.
+- Share class data between authenticated accounts while allowing only Super Admins to change it.
 - Restrict user accounts to a safe class-results view; raw score lists are not returned to user-role sessions.
 - Deploy the static frontend to GitHub Pages with the included GitHub Actions workflow.
 
 ### Accounts and security
 
-Public user registrations receive the `user` role. Only the authenticated `admin` Edge Function can create new admin invitations. The first admin must be bootstrapped by the Supabase project owner after creating an account; see [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
+Public registrations always receive the `user` role. A person may request monitoring Admin access during signup, but the account stays a user until a Super Admin approves it after email confirmation. The project owner bootstraps the first `super_admin` account in Supabase; no shared default credentials are created. See [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
 
 The Supabase URL and publishable/anon key are public client configuration, not secrets. Database row-level security (RLS) enforces role permissions. The Supabase service-role key is used only by Supabase Edge Functions and must never be placed in the frontend or GitHub Pages variables.
 
-The user panel displays class-wide student names and calculated results, but not raw score arrays. It is not a personal learner account. Configure Supabase Auth email confirmation, password rules, and allowed redirect URLs before use. Avoid storing real student records until institutional privacy and retention requirements have been reviewed.
+The user panel displays class-wide student names and calculated results, but not raw score arrays. Monitoring Admins cannot read student records or change class data. Activity logs record user sign-ins, class-result views, and admin changes; they are deleted after 90 days. Review institutional privacy and retention requirements before use.
 
 ## System Structure
 
@@ -53,8 +55,8 @@ student-performance-analyzer/
 │   └── pages.yml         # GitHub Pages deployment workflow
 ├── supabase/
 │   ├── config.toml        # Edge Function authentication configuration
-│   ├── migrations/        # Profiles, shared class, RLS, and login rate limits
-│   └── functions/         # Username sign-in and admin invitation endpoints
+│   ├── migrations/        # Roles, shared class, RLS, access requests, and audit logs
+│   └── functions/         # Username sign-in, Super Admin invitations, and request review
 ├── icon.svj.jpeg         # Uploaded system app icon
 ├── launch_app.bat        # Windows desktop launcher
 ├── .gitignore            # Files ignored by Git
@@ -66,7 +68,7 @@ student-performance-analyzer/
 
 **`index.html`**
 
-Defines the login screen, role-specific panels, passing-score field, student form, class summary, support list, roster table, and action buttons.
+Defines the login screen, user and Admin signup options, role-specific panels, Super Admin controls, activity log, and class results.
 
 **`styles.css`**
 
@@ -76,9 +78,10 @@ Controls the visual layout and responsive behavior. It uses `icon.svj.jpeg` as a
 
 Owns the application behavior:
 
-- Uses Supabase Auth to register users, sign in by email or username, restore sessions, and sign out.
-- Invokes Edge Functions for username sign-in and admin invitations.
-- Loads shared class state and switches between admin and user panels based on the verified session role.
+- Uses Supabase Auth to register users, request Admin access, sign in, restore sessions, and sign out.
+- Invokes Edge Functions for username sign-in, Super Admin invitations, and request approvals.
+- Loads only the data allowed by the verified role and renders Super Admin, monitoring Admin, or user panels.
+- Displays the 90-day activity log and pending Admin requests to authorized roles.
 - Validates student names and scores.
 - Calculates averages and letter grades.
 - Calculates class statistics.
@@ -103,13 +106,21 @@ Contains the public Supabase project URL and publishable/anon key. The committed
 
 Creates user profiles, a shared class-state row, role-based RLS policies, a user-profile signup trigger, a sanitized user-results function, and rate-limit storage for username sign-in.
 
+**`supabase/migrations/20261209220000_role_hierarchy_and_audit.sql`**
+
+Adds the `super_admin` role, pending Admin access requests, read-only monitoring policies, usage/admin audit events, and 90-day log cleanup.
+
 **`supabase/functions/username-login/index.ts`**
 
 Resolves a username to its auth account, applies a username/IP attempt limit, and delegates password verification to Supabase Auth.
 
 **`supabase/functions/create-admin/index.ts`**
 
-Checks the caller's trusted admin claim before inviting an administrator and assigning the admin role. The privileged service key stays in the Edge Function environment.
+Checks the caller's trusted Super Admin claim before inviting a monitoring Admin and recording the invitation.
+
+**`supabase/functions/review-admin-request/index.ts`**
+
+Checks the caller's Super Admin claim before approving or rejecting an Admin access request. Approval requires a confirmed email and is recorded transactionally with the role change.
 
 **`launch_app.bat`**
 
@@ -140,13 +151,16 @@ flowchart LR
     B -->|username/password| D[Username Edge Function]
     D --> B
     C --> E{Role}
-    E -->|admin| F[Admin dashboard]
-    E -->|user| G[Read-only dashboard]
-    F -->|RLS permits read/write| H[(Shared class_state)]
-    G -->|sanitized RPC returns averages only| I[(User results)]
-    I --> H
-    F --> J[Admin invitation Edge Function]
-    J -->|checks trusted admin claim| B
+    E -->|super_admin| F[Super Admin management]
+    E -->|admin| G[Read-only activity monitor]
+    E -->|user| H[Read-only class results]
+    F -->|RLS permits read/write| I[(Shared class_state)]
+    H -->|sanitized RPC returns averages only| I
+    F --> J[Admin approval/invitation functions]
+    J -->|checks trusted super_admin claim| B
+    G --> K[(90-day audit log)]
+    H -->|sign-in and result-view events| K
+    F -->|class/account changes| K
     C --> K[Postgres row-level security]
 ```
 
@@ -167,17 +181,17 @@ flowchart TD
     J --> L[Calculate average and letter grade]
     K --> L
     L --> M[Determine support status]
-    M --> N[Save shared class state to Supabase as admin]
-    N --> O[Postgres RLS verifies admin role]
+    M --> N[Save shared class state to Supabase as Super Admin]
+    N --> O[Postgres RLS verifies super_admin role]
     O --> P[Refresh dashboards after successful save]
     C --> A
     E --> A
     H --> A
 ```
 
-Supabase Auth owns account credentials and sessions. Postgres row-level security makes admin writes server-enforced. User sessions can read the class only through a database function that returns student names and calculated averages, not raw score arrays. The service-role key is only available to Edge Functions.
+Supabase Auth owns account credentials and sessions. Postgres row-level security allows only Super Admins to read or change the full class state. Monitoring Admins can read the audit log but cannot view student records or perform management actions. User sessions can read the class only through a database function that returns student names and calculated averages, not raw score arrays. The service-role key is only available to Edge Functions.
 
-User registrations are always assigned the `user` role. The admin invitation Edge Function checks the caller's trusted `app_metadata.role` before creating an admin invitation. The user panel shows class-wide results and is not associated with a single student account.
+User registrations are always assigned the `user` role. An Admin-access request does not change that role; a Super Admin must approve the request after email confirmation. Only the project owner bootstraps the first Super Admin. The user panel shows class-wide results and is not associated with a single student account.
 
 ## Data Model
 
@@ -200,7 +214,7 @@ The application stores the following state:
 }
 ```
 
-The live copy of this JSON state is stored as one row in the Supabase `public.class_state` table. Admin saves replace the single shared row. A database policy permits reads by the user-results function but restricts direct full-state reads and all writes to administrators.
+The live copy of this JSON state is stored as one row in the Supabase `public.class_state` table. Super Admin saves replace the single shared row. A database policy permits reads by the user-results function but restricts direct full-state reads and all writes to Super Admins.
 
 ## Legacy IndexedDB Format
 
@@ -271,7 +285,7 @@ Columns: id, studentId, position, value
 6. Legacy student names and score arrays are split into normalized student and score records.
 7. Settings are stored separately in the settings table.
 8. The legacy localStorage record is removed after migration.
-9. An administrator can explicitly import the previous browser state into the Supabase shared-class row. The original browser records are not deleted by the import.
+9. A Super Admin can explicitly import the previous browser state into the Supabase shared-class row. The original browser records are not deleted by the import.
 
 ## Calculations
 
@@ -313,19 +327,19 @@ A student needs support when the student's average is below the configured passi
 
 1. Configure the Supabase project and frontend as described in [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
 2. Open the hosted HTTPS app or run `launch_app.bat` (Python 3 required) to use `http://localhost`.
-3. Select **Create a user account** and provide a username, email, and password, or sign in with an existing email or username.
+3. Select **Create a user account** or **Request an admin account** and provide a username, email, and password, or sign in with an existing email or username.
 4. Confirm the email if Supabase email confirmation is enabled.
    When signing up locally, keep the local server running and open the confirmation link on the same computer, using the same `localhost` or `127.0.0.1` address.
-5. New self-registered accounts receive the user role. A project owner must bootstrap the first admin; after that, admins can invite other administrators.
+5. Self-registered accounts receive the user role. Admin requests stay user-only until the Super Admin approves them. The project owner must bootstrap the first Super Admin.
 
 ### Configure Supabase
 
-1. Create a Supabase project and apply `supabase/migrations/20261209180000_accounts_and_shared_class.sql`.
-2. Deploy the `username-login` and `create-admin` Edge Functions from the `supabase/` directory.
+1. Create a Supabase project and apply both migrations in `supabase/migrations/`.
+2. Deploy the `username-login`, `create-admin`, and `review-admin-request` Edge Functions from the `supabase/` directory.
 3. Enable email confirmation, set the minimum password length to 12, configure SMTP for confirmation/invitation emails, and add `http://localhost:8000/**`, `http://127.0.0.1:8000/**`, and the GitHub Pages app URL to the Auth redirect allowlist.
 4. Set the project URL and publishable/anon key in `app-config.js` for local work.
-5. Register your first account as a user. Confirm its email, then use the Supabase SQL Editor to change its `auth.users.raw_app_meta_data.role` to `admin`; sign out and back in to refresh the role claim.
-6. Use **Invite administrator** from the admin panel for later admin accounts.
+5. Register and confirm the account that will be the first Super Admin. Use the Supabase SQL Editor bootstrap in [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md), then sign out and back in.
+6. Super Admins can approve access requests or invite Admins. Admins can monitor activity but cannot change class data.
 
 Full CLI commands, SQL bootstrap example, and deployment settings are in [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
 
@@ -506,12 +520,14 @@ http://localhost:8000
 
 - Register a user and confirm its email.
 - Sign in with both email and username.
-- Verify public registration always receives the user role.
-- Verify only an administrator can send an admin invitation.
+- Verify public registration and Admin-access requests initially receive the user role.
+- Verify only a Super Admin can approve requests or send admin invitations.
 - Confirm administrator invitation links open the correct site after email confirmation.
-- Verify that a user cannot write to class data and only receives calculated results.
-- Bootstrap the initial admin using the Supabase SQL Editor and verify that an admin can invite another administrator.
-- Confirm that a non-admin cannot invoke the admin invitation function.
+- Verify Admins can see activity logs but cannot read or write class data.
+- Verify users can only see class results and cannot read audit logs or write class data.
+- Bootstrap the initial Super Admin using the Supabase SQL Editor; verify Admin requests require confirmed email and approval.
+- Confirm that a user or monitoring Admin cannot invoke Super Admin functions.
+- Verify user sign-ins, result views, and administrative changes appear in the audit log and older entries expire after 90 days.
 - Add a valid student and confirm the average.
 - Try an empty name and an invalid score.
 - Edit an existing student.
@@ -520,7 +536,7 @@ http://localhost:8000
 - Load and clear the sample class.
 - Sort each roster column in both directions.
 - Reload and sign in from a second browser to confirm shared data is available.
-- Confirm old local browser data is offered for import once by an administrator.
+- Confirm old local browser data is offered for import once by a Super Admin.
 - Download CSV and open it in a spreadsheet program.
 - Check the layout at desktop and mobile widths.
 - Open the hosted website over HTTPS and confirm the install button appears where supported.

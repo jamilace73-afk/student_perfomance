@@ -37,9 +37,10 @@
         <button type="submit" class="primary">Sign in</button>
       </form>
       <button type="button" id="show-signup" class="ghost">Create a user account</button>
+      <button type="button" id="show-admin-signup" class="ghost">Request an admin account</button>
       <form id="signup-form" hidden>
-        <h2>Create a user account</h2>
-        <p class="hint">New registrations receive the read-only user role. Ask an administrator if you need admin access.</p>
+        <h2 id="signup-heading">Create a user account</h2>
+        <p id="signup-help" class="hint">New registrations receive the read-only user role.</p>
         <label class="field" for="signup-username">
           <span>Username</span>
           <input id="signup-username" name="username" type="text" minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" autocomplete="username" required>
@@ -55,7 +56,7 @@
         <p id="signup-message" class="form-success" role="status" hidden></p>
         <p id="signup-error" class="form-error" role="alert" hidden></p>
         <div class="actions">
-          <button type="submit" class="primary">Create account</button>
+          <button type="submit" id="signup-submit" class="primary">Create account</button>
           <button type="button" id="show-login" class="ghost">Back to sign in</button>
         </div>
       </form>
@@ -73,7 +74,7 @@
       </div>
     </div>
     <h1>Student Academic Performance Analyzer</h1>
-    <p class="lede">Enter each student’s scores once. The page averages them, shows how the class is doing, and lists who may need extra support.</p>
+    <p class="lede">View class results and account activity according to your assigned role.</p>
     <p id="app-error" class="form-error" role="alert" hidden></p>
   </header>
 
@@ -113,8 +114,8 @@
       </div>
 
       <details class="admin-account-section">
-        <summary>Create an administrator account</summary>
-        <p class="hint">Only signed-in administrators can assign the admin role. Supabase emails an invitation link to the new administrator.</p>
+        <summary>Invite an administrator</summary>
+        <p class="hint">Only the Super Admin can invite an administrator. The invited account can monitor activity but cannot change class data.</p>
         <form id="admin-create-form">
           <label class="field" for="admin-create-username">
             <span>Username</span>
@@ -131,7 +132,7 @@
       </details>
 
       <div id="local-migration-note" class="migration-note" hidden>
-        <p>This browser has locally saved class data. An administrator can import it into the shared class once.</p>
+        <p>This browser has locally saved class data. The Super Admin can import it into the shared class once.</p>
         <button type="button" id="import-local-data" class="ghost">Import this browser's saved class</button>
       </div>
     </section>
@@ -181,6 +182,13 @@
     </section>
   </main>
 
+  <main id="monitor-view" hidden>
+    <section class="panel" aria-labelledby="monitor-heading">
+      <h2 id="monitor-heading">Activity monitor</h2>
+      <p class="hint">Read-only audit history. This role cannot view or change student scores or class data.</p>
+    </section>
+  </main>
+
   <main id="user-view" hidden>
     <section class="panel summary" aria-labelledby="user-heading">
       <div class="panel-head">
@@ -203,6 +211,46 @@
         </table>
       </div>
       <p id="user-roster-empty" class="empty">No results are available yet.</p>
+    </section>
+  </main>
+
+  <main id="admin-requests-view" hidden>
+    <section class="panel" aria-labelledby="admin-requests-heading">
+      <div class="panel-head row">
+        <div>
+          <h2 id="admin-requests-heading">Admin access requests</h2>
+          <p>Approve only confirmed accounts. Approved accounts receive the monitoring-only Admin role.</p>
+        </div>
+        <button type="button" id="refresh-requests" class="ghost">Refresh requests</button>
+      </div>
+      <p id="requests-error" class="form-error" role="alert" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Username</th><th>Requested</th><th>Actions</th></tr></thead>
+          <tbody id="requests-body"></tbody>
+        </table>
+      </div>
+      <p id="requests-empty" class="empty">There are no pending admin access requests.</p>
+    </section>
+  </main>
+
+  <main id="audit-view" hidden>
+    <section class="panel" aria-labelledby="audit-heading">
+      <div class="panel-head row">
+        <div>
+          <h2 id="audit-heading">Activity log</h2>
+          <p>Sign-ins, class-result views, and administrative changes from the last 90 days.</p>
+        </div>
+        <button type="button" id="refresh-audit" class="ghost">Refresh activity</button>
+      </div>
+      <p id="audit-error" class="form-error" role="alert" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Account</th><th>Activity</th><th>Details</th></tr></thead>
+          <tbody id="audit-body"></tbody>
+        </table>
+      </div>
+      <p id="audit-empty" class="empty">No activity has been recorded in the last 90 days.</p>
     </section>
   </main>
 

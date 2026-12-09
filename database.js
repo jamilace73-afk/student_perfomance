@@ -168,6 +168,10 @@ const StudentDatabase = (() => {
       return data ? normalizeState(data) : null;
     }
 
+    if (role !== "super_admin") {
+      throw new Error("Only a super admin can read the full shared class.");
+    }
+
     const { data, error } = await client
       .from("class_state")
       .select("state")

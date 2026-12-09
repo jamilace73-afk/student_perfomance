@@ -21,8 +21,11 @@ Deno.serve(async (request) => {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const authorization = request.headers.get("Authorization");
-  if (!projectUrl || !anonKey || !serviceRoleKey || !authorization?.startsWith("Bearer ")) {
+  if (!projectUrl || !anonKey || !serviceRoleKey) {
     return respond({ error: "Authentication service is not configured." }, 503);
+  }
+  if (!authorization?.startsWith("Bearer ")) {
+    return respond({ error: "Authentication required." }, 401);
   }
 
   const token = authorization.slice("Bearer ".length);
@@ -31,8 +34,8 @@ Deno.serve(async (request) => {
     global: { headers: { Authorization: authorization } },
   });
   const { data: callerData, error: callerError } = await callerClient.auth.getUser(token);
-  if (callerError || callerData.user?.app_metadata?.role !== "admin") {
-    return respond({ error: "Only an administrator can create administrator accounts." }, 403);
+  if (callerError || callerData.user?.app_metadata?.role !== "super_admin") {
+    return respond({ error: "Only a super admin can create administrator accounts." }, 403);
   }
 
   let email = "";
@@ -69,6 +72,17 @@ Deno.serve(async (request) => {
       error: cleanupError
         ? "The invitation was sent, but admin-role assignment failed and account cleanup also failed. Contact the project owner before the invite is accepted."
         : "Admin-role assignment failed. The invited account was removed; contact the project owner.",
+    }, 500);
+  }
+
+  const { error: auditError } = await serviceClient.from("audit_logs").insert({
+    actor_id: callerData.user.id,
+    target_user_id: data.user.id,
+    event_type: "admin_account_invited",
+  });
+  if (auditError) {
+    return respond({
+      error: "The invitation was sent, but its audit record could not be saved. Check the audit log before retrying.",
     }, 500);
   }
 

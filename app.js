@@ -38,9 +38,15 @@ const loginError = document.querySelector("#login-error");
 const loginView = document.querySelector("#login-view");
 const appShell = document.querySelector("#app-shell");
 const adminView = document.querySelector("#admin-view");
+const monitorView = document.querySelector("#monitor-view");
 const userView = document.querySelector("#user-view");
+const adminRequestsView = document.querySelector("#admin-requests-view");
+const auditView = document.querySelector("#audit-view");
 const roleLabel = document.querySelector("#role-label");
 const signupForm = document.querySelector("#signup-form");
+const signupHeading = document.querySelector("#signup-heading");
+const signupHelp = document.querySelector("#signup-help");
+const signupSubmit = document.querySelector("#signup-submit");
 const signupMessage = document.querySelector("#signup-message");
 const signupError = document.querySelector("#signup-error");
 const adminCreateForm = document.querySelector("#admin-create-form");
@@ -48,24 +54,40 @@ const adminCreateMessage = document.querySelector("#admin-create-message");
 const adminCreateError = document.querySelector("#admin-create-error");
 const backendSetupNotice = document.querySelector("#backend-setup-notice");
 const localMigrationNote = document.querySelector("#local-migration-note");
+const auditBody = document.querySelector("#audit-body");
+const auditEmpty = document.querySelector("#audit-empty");
+const auditError = document.querySelector("#audit-error");
+const requestsBody = document.querySelector("#requests-body");
+const requestsEmpty = document.querySelector("#requests-empty");
+const requestsError = document.querySelector("#requests-error");
 
 let editingId = null;
 let state = StudentDatabase.freshState();
 let installPrompt = null;
 let currentRole = null;
 let supabaseClient = null;
+let isAdminAccessRequest = false;
+
+function isAdminRole(role) {
+  return role === "admin" || role === "super_admin";
+}
 
 function showPanel(role) {
   currentRole = role;
   loginView.hidden = Boolean(role);
   appShell.hidden = !role;
+  adminView.hidden = role !== "super_admin";
+  monitorView.hidden = role !== "admin";
+  userView.hidden = role !== "user";
+  adminRequestsView.hidden = role !== "super_admin";
+  auditView.hidden = !isAdminRole(role);
   if (!role) {
     currentRole = null;
     return;
   }
-  adminView.hidden = role !== "admin";
-  userView.hidden = role !== "user";
-  roleLabel.textContent = role === "admin" ? "Admin panel" : "User panel · read-only";
+  roleLabel.textContent = role === "super_admin"
+    ? "Super Admin panel"
+    : role === "admin" ? "Admin monitor · read-only" : "User panel · read-only";
   render();
 }
 
@@ -129,7 +151,7 @@ async function enterApplication(session) {
     return;
   }
   const role = session.user?.app_metadata?.role;
-  if (role !== "admin" && role !== "user") {
+  if (!["super_admin", "admin", "user"].includes(role)) {
     const { error } = await supabaseClient.auth.signOut();
     if (error) {
       showError("This account has no assigned role, and its session could not be cleared. Close this tab and contact the project owner.", true);
@@ -140,15 +162,15 @@ async function enterApplication(session) {
     return;
   }
 
+  state = StudentDatabase.freshState();
   showPanel(role);
   localMigrationNote.hidden = true;
   try {
-    const sharedState = await StudentDatabase.loadSharedState(supabaseClient, role);
-    if (sharedState) {
-      state = sharedState;
-    } else {
-      state = StudentDatabase.freshState();
-      if (role === "admin") {
+    if (role === "super_admin") {
+      const sharedState = await StudentDatabase.loadSharedState(supabaseClient, role);
+      if (sharedState) {
+        state = sharedState;
+      } else {
         try {
           const localState = await StudentDatabase.loadState();
           const hasLocalData = localState.students.length > 0
@@ -160,9 +182,15 @@ async function enterApplication(session) {
           showError("Could not check for existing browser-local data. You can still use the shared class.", true);
         }
       }
+      passingInput.value = String(state.passingScore);
+      render();
+    } else if (role === "user") {
+      state = await StudentDatabase.loadSharedState(supabaseClient, role) || StudentDatabase.freshState();
+      passingInput.value = String(state.passingScore);
+      render();
     }
-    passingInput.value = String(state.passingScore);
-    render();
+    if (isAdminRole(role)) await loadAuditLog();
+    if (role === "super_admin") await loadAdminRequests();
   } catch (error) {
     state = StudentDatabase.freshState();
     render();
@@ -177,13 +205,14 @@ loginForm.addEventListener("submit", async (event) => {
   const password = document.querySelector("#login-password").value;
   setMessage(loginError, "");
   try {
+    let session;
     if (identifier.includes("@")) {
       const { data, error } = await supabaseClient.auth.signInWithPassword({
         email: identifier.toLowerCase(),
         password,
       });
       if (error) throw error;
-      await enterApplication(data.session);
+      session = data.session;
     } else {
       const { data, error } = await supabaseClient.functions.invoke("username-login", {
         body: { username: identifier, password },
@@ -196,7 +225,14 @@ loginForm.addEventListener("submit", async (event) => {
         refresh_token: data.refresh_token,
       });
       if (sessionError) throw sessionError;
-      await enterApplication(sessionData.session);
+      session = sessionData.session;
+    }
+    await enterApplication(session);
+    if (currentRole === "user") {
+      const { error } = await supabaseClient.rpc("log_user_sign_in");
+      if (error) {
+        showError("You are signed in, but this sign-in could not be added to the activity log. Contact the project owner.", true);
+      }
     }
     loginForm.reset();
   } catch (error) {
@@ -204,16 +240,28 @@ loginForm.addEventListener("submit", async (event) => {
   }
 });
 
-document.querySelector("#show-signup").addEventListener("click", () => {
+function openSignup(requestAdminAccess) {
+  isAdminAccessRequest = requestAdminAccess;
   loginForm.hidden = true;
   document.querySelector("#show-signup").hidden = true;
+  document.querySelector("#show-admin-signup").hidden = true;
   signupForm.hidden = false;
-});
+  signupHeading.textContent = requestAdminAccess ? "Request an admin account" : "Create a user account";
+  signupHelp.textContent = requestAdminAccess
+    ? "This creates a user account and asks the Super Admin for monitoring access. You remain a user until the request is approved."
+    : "New registrations receive the read-only user role.";
+  signupSubmit.textContent = requestAdminAccess ? "Create account and request access" : "Create account";
+}
+
+document.querySelector("#show-signup").addEventListener("click", () => openSignup(false));
+document.querySelector("#show-admin-signup").addEventListener("click", () => openSignup(true));
 
 document.querySelector("#show-login").addEventListener("click", () => {
   signupForm.hidden = true;
   loginForm.hidden = false;
   document.querySelector("#show-signup").hidden = false;
+  document.querySelector("#show-admin-signup").hidden = false;
+  isAdminAccessRequest = false;
   setMessage(signupError, "");
   setMessage(signupMessage, "");
 });
@@ -224,6 +272,7 @@ signupForm.addEventListener("submit", async (event) => {
   const username = document.querySelector("#signup-username").value.trim().toLowerCase();
   const email = document.querySelector("#signup-email").value.trim().toLowerCase();
   const password = document.querySelector("#signup-password").value;
+  const requestAdminAccess = isAdminAccessRequest;
   setMessage(signupError, "");
   setMessage(signupMessage, "");
   try {
@@ -231,7 +280,7 @@ signupForm.addEventListener("submit", async (event) => {
       email,
       password,
       options: {
-        data: { username },
+        data: { username, request_admin_access: requestAdminAccess },
         emailRedirectTo: window.location.href.split(/[?#]/)[0],
       },
     });
@@ -241,8 +290,16 @@ signupForm.addEventListener("submit", async (event) => {
       const { data: refreshed, error: refreshError } = await supabaseClient.auth.refreshSession();
       if (refreshError) throw refreshError;
       await enterApplication(refreshed.session);
+      if (requestAdminAccess && currentRole === "user") {
+        showError("Your admin access request is pending Super Admin approval. You can use the user panel until it is approved.", true);
+      }
     } else {
-      setMessage(signupMessage, "Account created. Check your email to confirm the address, then sign in.");
+      setMessage(
+        signupMessage,
+        requestAdminAccess
+          ? "Account created. Confirm your email, then sign in. Your admin access request will be reviewed by the Super Admin."
+          : "Account created. Check your email to confirm the address, then sign in."
+      );
     }
   } catch (error) {
     setMessage(signupError, error.message || "Could not create the account. Check the details and try again.");
@@ -251,7 +308,7 @@ signupForm.addEventListener("submit", async (event) => {
 
 adminCreateForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!supabaseClient || currentRole !== "admin") return;
+  if (!supabaseClient || currentRole !== "super_admin") return;
   const username = document.querySelector("#admin-create-username").value.trim().toLowerCase();
   const email = document.querySelector("#admin-create-email").value.trim().toLowerCase();
   setMessage(adminCreateError, "");
@@ -268,6 +325,31 @@ adminCreateForm.addEventListener("submit", async (event) => {
   }
 });
 
+requestsBody.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-request-decision]");
+  if (!button || currentRole !== "super_admin") return;
+  button.disabled = true;
+  setMessage(requestsError, "");
+  try {
+    const { error } = await supabaseClient.functions.invoke("review-admin-request", {
+      body: {
+        requestId: button.dataset.requestId,
+        decision: button.dataset.requestDecision,
+      },
+    });
+    if (error) throw error;
+    await loadAdminRequests();
+    await loadAuditLog();
+  } catch (error) {
+    setMessage(requestsError, error.message || "Could not review the admin access request.");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#refresh-requests").addEventListener("click", loadAdminRequests);
+document.querySelector("#refresh-audit").addEventListener("click", loadAuditLog);
+
 document.querySelector("#sign-out").addEventListener("click", async () => {
   if (!supabaseClient) return;
   try {
@@ -275,6 +357,7 @@ document.querySelector("#sign-out").addEventListener("click", async () => {
     if (error) throw error;
     showPanel(null);
     state = StudentDatabase.freshState();
+    isAdminAccessRequest = false;
     document.querySelector("#app-error").hidden = true;
     loginForm.reset();
     signupForm.reset();
@@ -287,12 +370,123 @@ document.querySelector("#sign-out").addEventListener("click", async () => {
   }
 });
 
+async function loadProfileNames(userIds) {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const { data, error } = await supabaseClient
+    .from("profiles")
+    .select("id, username")
+    .in("id", ids);
+  if (error) throw error;
+  return new Map(data.map((profile) => [profile.id, profile.username]));
+}
+
+async function loadAuditLog() {
+  if (!supabaseClient || !isAdminRole(currentRole)) return;
+  setMessage(auditError, "");
+  try {
+    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const { data, error } = await supabaseClient
+      .from("audit_logs")
+      .select("id, actor_id, target_user_id, event_type, details, created_at")
+      .gte("created_at", cutoff)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw error;
+
+    const profileNames = await loadProfileNames(
+      data.flatMap((entry) => [entry.actor_id, entry.target_user_id])
+    );
+    auditBody.replaceChildren();
+    auditEmpty.hidden = data.length > 0;
+    for (const entry of data) {
+      const row = document.createElement("tr");
+      const time = new Date(entry.created_at);
+      const actor = profileNames.get(entry.actor_id) || "Account";
+      const target = profileNames.get(entry.target_user_id);
+      const operation = entry.details?.operation;
+      const detail = operation
+        ? `Shared class ${operation}`
+        : target ? `Account: ${target}` : "";
+      row.append(
+        cell(Number.isNaN(time.getTime()) ? entry.created_at : time.toLocaleString()),
+        cell(entry.actor_id ? actor : "System"),
+        cell(auditEventLabel(entry.event_type)),
+        cell(detail)
+      );
+      auditBody.append(row);
+    }
+  } catch (error) {
+    setMessage(auditError, error.message || "Could not load the activity log.");
+  }
+}
+
+function auditEventLabel(eventType) {
+  const labels = {
+    user_signed_in: "User signed in",
+    class_results_viewed: "Viewed class results",
+    class_state_changed: "Changed shared class",
+    admin_access_requested: "Requested admin access",
+    admin_access_approved: "Approved admin access",
+    admin_access_rejected: "Rejected admin access",
+    admin_account_invited: "Invited an admin",
+  };
+  return labels[eventType] || "Activity recorded";
+}
+
+async function loadAdminRequests() {
+  if (!supabaseClient || currentRole !== "super_admin") return;
+  setMessage(requestsError, "");
+  try {
+    const { data, error } = await supabaseClient
+      .from("admin_access_requests")
+      .select("id, user_id, requested_at")
+      .eq("status", "pending")
+      .order("requested_at", { ascending: true })
+      .limit(100);
+    if (error) throw error;
+
+    const profileNames = await loadProfileNames(data.map((request) => request.user_id));
+    requestsBody.replaceChildren();
+    requestsEmpty.hidden = data.length > 0;
+    for (const request of data) {
+      const row = document.createElement("tr");
+      const time = new Date(request.requested_at);
+      const actions = document.createElement("td");
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "ghost";
+      approve.dataset.requestId = request.id;
+      approve.dataset.requestDecision = "approve";
+      approve.textContent = "Approve";
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.className = "ghost danger";
+      reject.dataset.requestId = request.id;
+      reject.dataset.requestDecision = "reject";
+      reject.textContent = "Reject";
+      const actionGroup = document.createElement("div");
+      actionGroup.className = "row-actions";
+      actionGroup.append(approve, reject);
+      actions.append(actionGroup);
+      row.append(
+        cell(profileNames.get(request.user_id) || "Account"),
+        cell(Number.isNaN(time.getTime()) ? request.requested_at : time.toLocaleString()),
+        actions
+      );
+      requestsBody.append(row);
+    }
+  } catch (error) {
+    setMessage(requestsError, error.message || "Could not load admin access requests.");
+  }
+}
+
 document.querySelector("#import-local-data").addEventListener("click", async () => {
-  if (!supabaseClient || currentRole !== "admin") return;
+  if (!supabaseClient || currentRole !== "super_admin") return;
   if (!window.confirm("Import this browser's saved class into the shared class? This cannot be undone.")) return;
   setSaving(true);
   try {
-    const existing = await StudentDatabase.loadSharedState(supabaseClient);
+    const existing = await StudentDatabase.loadSharedState(supabaseClient, currentRole);
     if (existing) {
       state = existing;
       localMigrationNote.hidden = true;
@@ -341,7 +535,7 @@ if ("serviceWorker" in navigator) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (currentRole !== "admin") return;
+  if (currentRole !== "super_admin") return;
   const parsed = readStudentForm();
   if (!parsed.ok) {
     showError(parsed.message);
@@ -384,7 +578,7 @@ passingInput.addEventListener("change", async () => {
 });
 
 document.querySelector("#load-sample").addEventListener("click", async () => {
-  if (currentRole !== "admin") return;
+  if (currentRole !== "super_admin") return;
   if (state.students.length && !window.confirm("Replace the current roster with the sample class?")) {
     return;
   }
@@ -402,7 +596,7 @@ document.querySelector("#load-sample").addEventListener("click", async () => {
 });
 
 document.querySelector("#clear-class").addEventListener("click", async () => {
-  if (currentRole !== "admin") return;
+  if (currentRole !== "super_admin") return;
   if (!state.students.length) return;
   if (!window.confirm("Remove every student from this class?")) return;
   if (await saveState({ ...state, students: [] })) {
@@ -416,7 +610,7 @@ document.querySelector("#download-csv").addEventListener("click", downloadCsv);
 
 document.querySelector("#admin-view thead").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-sort]");
-  if (!button || currentRole !== "admin") return;
+  if (!button || currentRole !== "super_admin") return;
   const key = button.dataset.sort;
   const nextState = {
     ...state,
@@ -430,7 +624,7 @@ document.querySelector("#admin-view thead").addEventListener("click", async (eve
 
 rosterBody.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]");
-  if (!button || currentRole !== "admin") return;
+  if (!button || currentRole !== "super_admin") return;
   const student = state.students.find((item) => item.id === button.dataset.id);
   if (!student) return;
   if (button.dataset.action === "edit") {
@@ -782,8 +976,8 @@ function csvEscape(value) {
 }
 
 async function saveState(nextState) {
-  if (!supabaseClient || currentRole !== "admin") {
-    showError("Only a signed-in administrator can save class changes.", true);
+  if (!supabaseClient || currentRole !== "super_admin") {
+    showError("Only a signed-in Super Admin can save class changes.", true);
     return false;
   }
   setSaving(true);
