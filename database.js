@@ -161,5 +161,38 @@ const StudentDatabase = (() => {
     })();
   }
 
-  return { loadState, saveState, freshState };
+  async function loadSharedState(client, role) {
+    if (role === "user") {
+      const { data, error } = await client.rpc("get_shared_class_for_user");
+      if (error) throw error;
+      return data ? normalizeState(data) : null;
+    }
+
+    const { data, error } = await client
+      .from("class_state")
+      .select("state")
+      .eq("id", 1)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? normalizeState(data.state) : null;
+  }
+
+  async function createSharedState(state, client) {
+    const { error } = await client
+      .from("class_state")
+      .insert({ id: 1, state: normalizeState(state) });
+    if (error) throw error;
+  }
+
+  async function saveSharedState(state, client) {
+    const { error } = await client
+      .from("class_state")
+      .upsert(
+        { id: 1, state: normalizeState(state), updated_at: new Date().toISOString() },
+        { onConflict: "id" }
+      );
+    if (error) throw error;
+  }
+
+  return { loadState, saveState, freshState, loadSharedState, createSharedState, saveSharedState };
 })();

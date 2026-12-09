@@ -18,16 +18,66 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <main id="login-view" class="login-view">
+    <section class="panel login-panel" aria-labelledby="login-heading">
+      <p class="eyebrow">Student performance analyzer</p>
+      <h1 id="login-heading">Welcome back</h1>
+      <p class="lede">Sign in with your email address or username to open your assigned panel.</p>
+      <p id="backend-setup-notice" class="form-error" role="alert" hidden></p>
+      <form id="login-form">
+        <label class="field" for="login-identifier">
+          <span>Email or username</span>
+          <input id="login-identifier" name="identifier" type="text" autocomplete="username" required>
+        </label>
+        <label class="field" for="login-password">
+          <span>Password</span>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" class="primary">Sign in</button>
+      </form>
+      <button type="button" id="show-signup" class="ghost">Create a user account</button>
+      <form id="signup-form" hidden>
+        <h2>Create a user account</h2>
+        <p class="hint">New registrations receive the read-only user role. Ask an administrator if you need admin access.</p>
+        <label class="field" for="signup-username">
+          <span>Username</span>
+          <input id="signup-username" name="username" type="text" minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" autocomplete="username" required>
+        </label>
+        <label class="field" for="signup-email">
+          <span>Email</span>
+          <input id="signup-email" name="email" type="email" autocomplete="email" required>
+        </label>
+        <label class="field" for="signup-password">
+          <span>Password (at least 12 characters)</span>
+          <input id="signup-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+        </label>
+        <p id="signup-message" class="form-success" role="status" hidden></p>
+        <p id="signup-error" class="form-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" class="primary">Create account</button>
+          <button type="button" id="show-login" class="ghost">Back to sign in</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <div id="app-shell" hidden>
   <header class="masthead">
     <div class="masthead-actions">
       <p class="eyebrow">Class results</p>
-      <button type="button" id="install-app" class="ghost install-app" hidden>Install app</button>
+      <div class="actions">
+        <span id="role-label" class="role-label"></span>
+        <button type="button" id="sign-out" class="ghost">Sign out</button>
+        <button type="button" id="install-app" class="ghost install-app" hidden>Install app</button>
+      </div>
     </div>
     <h1>Student Academic Performance Analyzer</h1>
     <p class="lede">Enter each student’s scores once. The page averages them, shows how the class is doing, and lists who may need extra support.</p>
+    <p id="app-error" class="form-error" role="alert" hidden></p>
   </header>
 
-  <main>
+  <main id="admin-view">
     <section class="panel entry" aria-labelledby="entry-heading">
       <div class="panel-head">
         <h2 id="entry-heading">Scores</h2>
@@ -60,6 +110,29 @@
       <div class="actions split">
         <button type="button" id="load-sample" class="ghost">Load sample class</button>
         <button type="button" id="clear-class" class="ghost danger">Clear class</button>
+      </div>
+
+      <details class="admin-account-section">
+        <summary>Create an administrator account</summary>
+        <p class="hint">Only signed-in administrators can assign the admin role. Supabase emails an invitation link to the new administrator.</p>
+        <form id="admin-create-form">
+          <label class="field" for="admin-create-username">
+            <span>Username</span>
+            <input id="admin-create-username" name="username" type="text" minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" autocomplete="off" required>
+          </label>
+          <label class="field" for="admin-create-email">
+            <span>Email</span>
+            <input id="admin-create-email" name="email" type="email" autocomplete="off" required>
+          </label>
+          <p id="admin-create-message" class="form-success" role="status" hidden></p>
+          <p id="admin-create-error" class="form-error" role="alert" hidden></p>
+          <button type="submit" class="primary">Invite administrator</button>
+        </form>
+      </details>
+
+      <div id="local-migration-note" class="migration-note" hidden>
+        <p>This browser has locally saved class data. An administrator can import it into the shared class once.</p>
+        <button type="button" id="import-local-data" class="ghost">Import this browser's saved class</button>
       </div>
     </section>
 
@@ -108,9 +181,37 @@
     </section>
   </main>
 
+  <main id="user-view" hidden>
+    <section class="panel summary" aria-labelledby="user-heading">
+      <div class="panel-head">
+        <h2 id="user-heading">User panel</h2>
+        <p id="user-summary-note">Read-only class performance overview.</p>
+      </div>
+      <div id="user-stat-grid" class="stat-grid"></div>
+    </section>
+    <section class="panel roster" aria-labelledby="user-roster-heading">
+      <div class="panel-head">
+        <h2 id="user-roster-heading">Class results</h2>
+        <p>Read-only view. Contact an administrator to correct a record.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Student</th><th>Average</th><th>Letter</th><th>Status</th></tr>
+          </thead>
+          <tbody id="user-roster-body"></tbody>
+        </table>
+      </div>
+      <p id="user-roster-empty" class="empty">No results are available yet.</p>
+    </section>
+  </main>
+
   <footer>
-    <p>Results stay in this browser on this computer. Nothing is uploaded.</p>
+    <p>Accounts and class results are stored in the configured Supabase project. Access is enforced by account roles.</p>
   </footer>
+  </div>
+  <script src="app-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="database.js"></script>
   <script src="app.js"></script>
 </body>

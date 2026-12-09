@@ -16,6 +16,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -52,6 +53,23 @@ button, input { font: inherit; color: inherit; }
 button, input { touch-action: manipulation; }
 
 .masthead, main, footer { width: min(1120px, calc(100% - 2rem)); margin-inline: auto; }
+
+#login-view {
+  min-height: 100vh;
+  place-content: center;
+  padding-block: 2rem;
+}
+
+.login-panel {
+  width: min(30rem, 100%);
+  margin-inline: auto;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.login-panel h1 { font-size: clamp(2rem, 4vw, 2.8rem); }
+.login-panel #login-form, .login-panel #signup-form { display: grid; gap: 0.85rem; }
+.role-label { align-self: center; color: var(--muted); font-size: 0.9rem; }
 
 .masthead { padding: 2.5rem 0 1.25rem; }
 .eyebrow {
@@ -121,6 +139,26 @@ button {
   background: var(--alert-bg);
   border-radius: 10px;
   padding: 0.55rem 0.7rem;
+}
+.form-success {
+  margin: 0;
+  color: var(--ok);
+  background: var(--ok-bg);
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+}
+.admin-account-section {
+  border-top: 1px solid var(--line);
+  padding-top: 0.85rem;
+}
+.admin-account-section summary { cursor: pointer; font-weight: 600; }
+.admin-account-section form { display: grid; gap: 0.8rem; margin-top: 0.8rem; }
+.migration-note {
+  display: grid;
+  gap: 0.65rem;
+  border-radius: 12px;
+  background: #f7f3ea;
+  padding: 0.8rem;
 }
 
 .stat-grid {
@@ -201,9 +239,9 @@ tr.support td:first-child { box-shadow: inset 3px 0 0 var(--alert); }
 footer { padding: 0 0 2rem; color: var(--muted); font-size: 0.92rem; }
 
 @media (min-width: 860px) {
-  main { grid-template-columns: 320px 1fr; }
-  .roster, .summary { grid-column: 2; }
-  .entry { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  #admin-view { grid-template-columns: 320px 1fr; }
+  #admin-view .roster, #admin-view .summary { grid-column: 2; }
+  #admin-view .entry { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
 }
 
 @media (display-mode: standalone) {

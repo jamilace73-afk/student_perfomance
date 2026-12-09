@@ -3,9 +3,15 @@ setlocal
 
 cd /d "%~dp0"
 
-start "" "%~dp0index.html"
+where python >nul 2>nul
+if errorlevel 1 (
+  echo Python 3 is required to run the authenticated app locally.
+  echo Install Python or open the deployed HTTPS website instead.
+  pause
+  exit /b 1
+)
 
-echo Opening Student Academic Performance Analyzer.
-echo If the browser remains blank, open index.html manually from this folder.
-timeout /t 3 /nobreak >nul
+start "Student Performance Analyzer local server" cmd /k "python -m http.server 8000 --bind 127.0.0.1"
+timeout /t 2 /nobreak >nul
+start "" "http://127.0.0.1:8000/"
 exit /b 0

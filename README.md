@@ -2,7 +2,9 @@
 
 A browser-based tool for recording student scores, calculating academic performance, identifying students who need support, and exporting class data to CSV.
 
-The system is entirely static and runs in a browser. Student data is stored in the browser with IndexedDB; it is not sent to a server.
+The frontend is a static website published with GitHub Pages. Supabase provides real account authentication, role enforcement, Edge Functions, and shared student data. Set up a Supabase project and configure the public project URL and key before running or deploying the connected app.
+
+For the detailed system description, feature procedures, implementation overview, and deployment guide, see [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
 
 ## Features
 
@@ -15,12 +17,26 @@ The system is entirely static and runs in a browser. Student data is stored in t
 - Sort the roster by name, average, letter grade, or support status.
 - Download the analyzed roster as a CSV file.
 - Load a sample class or clear the current class.
-- Preserve data in the browser using IndexedDB.
-- Automatically migrate data saved by earlier versions in localStorage.
+- Store shared class state in Supabase Postgres.
+- Offer a one-time, administrator-confirmed import of earlier browser-local data.
 - Install as a mobile or PC app through supported browsers.
 - Use the installed app as a standalone, app-like experience.
-- Continue opening the core interface offline after the PWA resources are cached.
+- Cache the static interface for repeat visits; sign-in and shared data require an internet connection.
 - Display the uploaded icon as a fixed, translucent, blurred page background.
+- Register a user account with username, email, and password.
+- Sign in with email or username.
+- Invite administrator accounts from the admin panel; regular users cannot grant themselves admin roles.
+- Share class data between authenticated accounts while allowing only admins to change it.
+- Restrict user accounts to a safe class-results view; raw score lists are not returned to user-role sessions.
+- Deploy the static frontend to GitHub Pages with the included GitHub Actions workflow.
+
+### Accounts and security
+
+Public user registrations receive the `user` role. Only the authenticated `admin` Edge Function can create new admin invitations. The first admin must be bootstrapped by the Supabase project owner after creating an account; see [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
+
+The Supabase URL and publishable/anon key are public client configuration, not secrets. Database row-level security (RLS) enforces role permissions. The Supabase service-role key is used only by Supabase Edge Functions and must never be placed in the frontend or GitHub Pages variables.
+
+The user panel displays class-wide student names and calculated results, but not raw score arrays. It is not a personal learner account. Configure Supabase Auth email confirmation, password rules, and allowed redirect URLs before use. Avoid storing real student records until institutional privacy and retention requirements have been reviewed.
 
 ## System Structure
 
@@ -28,21 +44,29 @@ The system is entirely static and runs in a browser. Student data is stored in t
 student-performance-analyzer/
 ├── index.html            # Page structure and user interface
 ├── styles.css            # Responsive PC/mobile layout and states
-├── app.js                # State, calculations, PWA install, and CSV export
-├── database.js           # IndexedDB storage, migration, and data validation
+├── app.js                # Supabase auth, dashboards, calculations, PWA install, and CSV export
+├── database.js           # Shared Supabase state and legacy local data migration
+├── app-config.js         # Local placeholder for the public Supabase URL and key
 ├── manifest.webmanifest  # Mobile and PC app-install metadata
 ├── service-worker.js     # Offline caching and PWA updates
+├── .github/workflows/
+│   └── pages.yml         # GitHub Pages deployment workflow
+├── supabase/
+│   ├── config.toml        # Edge Function authentication configuration
+│   ├── migrations/        # Profiles, shared class, RLS, and login rate limits
+│   └── functions/         # Username sign-in and admin invitation endpoints
 ├── icon.svj.jpeg         # Uploaded system app icon
 ├── launch_app.bat        # Windows desktop launcher
 ├── .gitignore            # Files ignored by Git
-└── README.md             # System documentation
+├── README.md             # Project overview and quick setup
+└── SYSTEM_GUIDE.md       # Full system and usage guide
 ```
 
 ### File responsibilities
 
 **`index.html`**
 
-Defines the passing-score field, student form, class summary, support list, roster table, and action buttons.
+Defines the login screen, role-specific panels, passing-score field, student form, class summary, support list, roster table, and action buttons.
 
 **`styles.css`**
 
@@ -52,7 +76,9 @@ Controls the visual layout and responsive behavior. It uses `icon.svj.jpeg` as a
 
 Owns the application behavior:
 
-- Loads state through `database.js` before the first render.
+- Uses Supabase Auth to register users, sign in by email or username, restore sessions, and sign out.
+- Invokes Edge Functions for username sign-in and admin invitations.
+- Loads shared class state and switches between admin and user panels based on the verified session role.
 - Validates student names and scores.
 - Calculates averages and letter grades.
 - Calculates class statistics.
@@ -64,16 +90,30 @@ Owns the application behavior:
 
 Owns browser database operations:
 
-- Opens the `student-performance-analyzer-db` IndexedDB database.
-- Uses separate `settings`, `students`, and `scores` object stores.
-- Reads and validates each database table before rendering.
-- Migrates data from the version 1 `application-state` store and legacy localStorage key.
-- Replaces the table records atomically whenever application state is saved.
-- Provides fresh-state defaults when no saved database record exists.
+- Loads and saves the shared class state through authenticated Supabase queries.
+- Uses the role-limited `get_shared_class_for_user` database function for user sessions.
+- Reads old local IndexedDB/localStorage state only when an admin explicitly chooses to import it.
+- Validates and normalizes loaded class state before rendering.
+
+**`app-config.js`**
+
+Contains the public Supabase project URL and publishable/anon key. The committed values are placeholders for local development. The Pages workflow generates this file from the `SUPABASE_URL` and `SUPABASE_ANON_KEY` repository variables at deploy time.
+
+**`supabase/migrations/20261209180000_accounts_and_shared_class.sql`**
+
+Creates user profiles, a shared class-state row, role-based RLS policies, a user-profile signup trigger, a sanitized user-results function, and rate-limit storage for username sign-in.
+
+**`supabase/functions/username-login/index.ts`**
+
+Resolves a username to its auth account, applies a username/IP attempt limit, and delegates password verification to Supabase Auth.
+
+**`supabase/functions/create-admin/index.ts`**
+
+Checks the caller's trusted admin claim before inviting an administrator and assigning the admin role. The privileged service key stays in the Edge Function environment.
 
 **`launch_app.bat`**
 
-Opens `index.html` directly in the default Windows browser and does not depend on a local web server.
+Starts a Python static server bound to `127.0.0.1:8000` and opens the app through `localhost`. Python 3 must be installed. Keep the server console open while using the app; closing it stops the local server.
 
 **`manifest.webmanifest`**
 
@@ -81,7 +121,11 @@ Provides the app name, icon, start page, display mode, and color metadata requir
 
 **`service-worker.js`**
 
-Caches the application files for repeat visits and offline use. Installation and service-worker features require HTTPS or `localhost`.
+Caches same-origin static app files for repeat visits and offline use. It bypasses cross-origin and authorization-bearing requests so authenticated Supabase responses are never stored in the app cache. Installation and service-worker features require HTTPS or `localhost`.
+
+**`.github/workflows/pages.yml`**
+
+Publishes the frontend when changes are pushed to `main` or the workflow is started manually. It requires the public Supabase URL and anon key to be configured as GitHub repository variables.
 
 **`icon.svj.jpeg`**
 
@@ -90,35 +134,20 @@ Provides the uploaded Academic Analyzer icon displayed in browsers, app launcher
 ## System Architecture
 
 ```mermaid
-flowchart TD
-    A[Open index.html] --> B[Open IndexedDB database]
-    B --> C{Saved data valid?}
-    C -->|Yes| D[Restore passing score, sort, and students]
-    C -->|No| E[Create fresh state]
-    D --> F[Analyze and sort students]
-    E --> F
-    F --> G[Render class summary and roster]
-    G --> H{User action}
-
-    H -->|Add or edit student| I[Submit student form]
-    H -->|Change passing score| J[Update passing score]
-    H -->|Sort roster| K[Update sort settings]
-    H -->|Load sample or clear| L[Update student list]
-    H -->|Remove student| M[Confirm and remove student]
-    H -->|Download CSV| N[Generate and download CSV]
-
-    I --> O[Validate name and scores]
-    O -->|Invalid| P[Show form error]
-    P --> G
-    O -->|Valid| Q[Save student and update state]
-    J --> Q
-    K --> Q
-    L --> Q
-    M --> Q
-
-    Q --> R[Save state to IndexedDB]
-    R --> F
-    N --> G
+flowchart LR
+    A[Static frontend on GitHub Pages] --> B[Supabase Auth]
+    B -->|email/password| C[Authenticated session with trusted app role]
+    B -->|username/password| D[Username Edge Function]
+    D --> B
+    C --> E{Role}
+    E -->|admin| F[Admin dashboard]
+    E -->|user| G[Read-only dashboard]
+    F -->|RLS permits read/write| H[(Shared class_state)]
+    G -->|sanitized RPC returns averages only| I[(User results)]
+    I --> H
+    F --> J[Admin invitation Edge Function]
+    J -->|checks trusted admin claim| B
+    C --> K[Postgres row-level security]
 ```
 
 ### Student entry flow
@@ -138,13 +167,17 @@ flowchart TD
     J --> L[Calculate average and letter grade]
     K --> L
     L --> M[Determine support status]
-    M --> N[Save state to IndexedDB and rerender]
+    M --> N[Save shared class state to Supabase as admin]
+    N --> O[Postgres RLS verifies admin role]
+    O --> P[Refresh dashboards after successful save]
     C --> A
     E --> A
     H --> A
 ```
 
-The browser is the system boundary. The application uses browser IndexedDB for persistent local data. It has no API, authentication, or server-side database in the current static deployment.
+Supabase Auth owns account credentials and sessions. Postgres row-level security makes admin writes server-enforced. User sessions can read the class only through a database function that returns student names and calculated averages, not raw score arrays. The service-role key is only available to Edge Functions.
+
+User registrations are always assigned the `user` role. The admin invitation Edge Function checks the caller's trusted `app_metadata.role` before creating an admin invitation. The user panel shows class-wide results and is not associated with a single student account.
 
 ## Data Model
 
@@ -167,9 +200,11 @@ The application stores the following state:
 }
 ```
 
-## IndexedDB Database Structure
+The live copy of this JSON state is stored as one row in the Supabase `public.class_state` table. Admin saves replace the single shared row. A database policy permits reads by the user-results function but restricts direct full-state reads and all writes to administrators.
 
-The browser database uses one database with three separate tables:
+## Legacy IndexedDB Format
+
+The app retains the previous local IndexedDB reader only to offer a one-time, admin-confirmed import into Supabase. The local database is no longer the live source of class data. Its former structure was:
 
 ```text
 Database: student-performance-analyzer-db
@@ -236,7 +271,7 @@ Columns: id, studentId, position, value
 6. Legacy student names and score arrays are split into normalized student and score records.
 7. Settings are stored separately in the settings table.
 8. The legacy localStorage record is removed after migration.
-9. New, edited, sorted, or removed records update all affected tables together in one transaction.
+9. An administrator can explicitly import the previous browser state into the Supabase shared-class row. The original browser records are not deleted by the import.
 
 ## Calculations
 
@@ -276,9 +311,22 @@ A student needs support when the student's average is below the configured passi
 
 ### 1. Open the system
 
-1. Open `index.html` in a modern browser.
-2. The class summary and roster are initially empty unless data is already saved in this browser.
-3. If no local server is used, open the file directly from VS Code or File Explorer.
+1. Configure the Supabase project and frontend as described in [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
+2. Open the hosted HTTPS app or run `launch_app.bat` (Python 3 required) to use `http://localhost`.
+3. Select **Create a user account** and provide a username, email, and password, or sign in with an existing email or username.
+4. Confirm the email if Supabase email confirmation is enabled.
+5. New self-registered accounts receive the user role. A project owner must bootstrap the first admin; after that, admins can invite other administrators.
+
+### Configure Supabase
+
+1. Create a Supabase project and apply `supabase/migrations/20261209180000_accounts_and_shared_class.sql`.
+2. Deploy the `username-login` and `create-admin` Edge Functions from the `supabase/` directory.
+3. Enable email confirmation, set the minimum password length to 12, configure SMTP for confirmation/invitation emails, and add the local `http://localhost:8000` and GitHub Pages app URLs to the Auth redirect allowlist.
+4. Set the project URL and publishable/anon key in `app-config.js` for local work.
+5. Register your first account as a user. Confirm its email, then use the Supabase SQL Editor to change its `auth.users.raw_app_meta_data.role` to `admin`; sign out and back in to refresh the role claim.
+6. Use **Invite administrator** from the admin panel for later admin accounts.
+
+Full CLI commands, SQL bootstrap example, and deployment settings are in [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
 
 ### 2. Set the passing score
 
@@ -369,11 +417,11 @@ CSV fields containing quotes or line breaks are escaped automatically.
 
 ## Running the Project
 
-No installation is required for direct browser use. The application needs a modern browser that supports IndexedDB, `crypto.randomUUID()`, `localStorage` for one-time migration, and ES6 JavaScript features.
+The static frontend needs a modern browser and an internet connection to reach Supabase Auth, Edge Functions, and the shared database. The legacy data import also reads IndexedDB/localStorage. The Supabase JavaScript client is loaded from jsDelivr.
 
 ### PC website
 
-Open `index.html` directly in Chrome, Edge, Firefox, or another modern browser. For the best PWA installation and offline behavior, serve or host the project over HTTPS or `localhost`.
+Open the configured GitHub Pages HTTPS URL in Chrome, Edge, Firefox, or another modern browser. The app cannot authenticate when opened as a local `file://` page.
 
 ### Windows application launcher
 
@@ -382,10 +430,11 @@ Double-click `launch_app.bat` in the project folder.
 The launcher performs these operations:
 
 1. Changes into the project folder automatically.
-2. Opens `index.html` directly in the default browser.
-3. Does not require Python, PHP, Node.js, or a running web server.
+2. Starts a Python 3 HTTP server on `127.0.0.1:8000`.
+3. Opens the localhost site in the default browser.
+4. Keep the server console open while using the app; close it to stop the server.
 
-The direct-browser method avoids connection errors at `127.0.0.1:8000` or `localhost:8000`. If the browser blocks local file access, use a local server or the hosted website option below.
+The launcher requires Python 3. Alternatively, use VS Code Live Server or the hosted HTTPS website.
 
 ### Install on Android
 
@@ -412,15 +461,19 @@ The direct-browser method avoids connection errors at `127.0.0.1:8000` or `local
 
 ### Host as a public website
 
-The repository can be published with GitHub Pages:
+The repository includes `.github/workflows/pages.yml`. First configure Supabase and set these **Actions repository variables** under **Settings → Secrets and variables → Actions → Variables**:
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+
+These are public frontend settings; never put the Supabase service-role key in GitHub or the frontend. The workflow fails instead of publishing a broken configuration if either variable is missing.
 
 1. Open the repository on GitHub.
 2. Select **Settings**.
 3. Select **Pages** under Code and automation.
-4. Under Build and deployment, select **Deploy from a branch**.
-5. Select the `main` branch and `/ (root)` folder.
-6. Select **Save**.
-7. Open the GitHub Pages URL shown in Settings after deployment completes.
+4. Under Build and deployment, select **GitHub Actions** as the source.
+5. Push a commit to `main`, or run **Deploy static app to GitHub Pages** from the Actions tab.
+6. Open the GitHub Pages URL shown in Settings after the workflow completes.
 
 The public website URL is generally:
 
@@ -428,15 +481,11 @@ The public website URL is generally:
 https://jamilace73-afk.github.io/student_perfomance/
 ```
 
-### Option 1: Open directly
-
-Open `index.html` in Chrome, Edge, Firefox, or another modern browser.
-
-### Option 2: Run from VS Code
+### Run from VS Code
 
 1. Open the project folder in VS Code.
 2. Install or use the Live Server extension.
-3. Start Live Server from `index.html` or the status bar.
+3. Start Live Server from `index.html` or the status bar. Add the exact Live Server origin to the Supabase Auth redirect allowlist.
 4. Open the URL shown by Live Server.
 
 You can also serve the folder with Python:
@@ -454,6 +503,14 @@ http://localhost:8000
 
 ## Testing Checklist
 
+- Register a user and confirm its email.
+- Sign in with both email and username.
+- Verify public registration always receives the user role.
+- Verify only an administrator can send an admin invitation.
+- Confirm administrator invitation links open the correct site after email confirmation.
+- Verify that a user cannot write to class data and only receives calculated results.
+- Bootstrap the initial admin using the Supabase SQL Editor and verify that an admin can invite another administrator.
+- Confirm that a non-admin cannot invoke the admin invitation function.
 - Add a valid student and confirm the average.
 - Try an empty name and an invalid score.
 - Edit an existing student.
@@ -461,21 +518,20 @@ http://localhost:8000
 - Change the passing score above and below a student's average.
 - Load and clear the sample class.
 - Sort each roster column in both directions.
-- Reload the browser and confirm that data remains in the settings, students, and scores tables.
-- Add a student, close the browser, reopen the app, and confirm it persists.
-- Clear the browser data for this origin and confirm the database can be recreated.
+- Reload and sign in from a second browser to confirm shared data is available.
+- Confirm old local browser data is offered for import once by an administrator.
 - Download CSV and open it in a spreadsheet program.
 - Check the layout at desktop and mobile widths.
 - Open the hosted website over HTTPS and confirm the install button appears where supported.
 - Install the PWA on Android or iPhone and open it from the home screen.
 - Install the PWA on Windows or macOS and open it as a standalone app.
-- Reload the app while offline after the service worker has cached it.
-- Confirm that adding or editing students still works in the installed app.
+- Confirm shared authentication and data require a network connection.
 
 ## Browser Data Notes
 
-- Data remains in the current browser profile and origin.
-- IndexedDB stores settings, students, and scores in separate tables; clearing site data removes the database and roster.
-- LocalStorage is used only once to migrate data from older versions.
-- Opening the file by a different method or in a different browser may use separate storage.
-- This system is suitable for local demonstrations and coursework, not as a secure multi-user student record system.
+- Supabase Auth stores accounts; the Supabase database stores the shared class state.
+- The frontend publishable/anon key is public and is safe only when RLS policies and API permissions are correctly applied.
+- The service-role key is privileged and must remain in the Supabase Edge Function environment.
+- Legacy IndexedDB/localStorage data remains in its original browser until an administrator explicitly imports it.
+- User sessions can read the sanitized user-results function but cannot directly select the full class-state row or write class data.
+- This project is not automatically compliant with school or student-data privacy requirements. Review institutional policy before storing real student records.
